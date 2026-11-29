@@ -17,7 +17,8 @@ def one(i):
     if os.path.exists(log): os.remove(log)
     if target:
         reset_fixture(CWD, FILE)
-    n = Nvim(CWD, ["--startuptime", log, FILE], name=f"st{i}")
+    env = {"NVIM_APPNAME": os.environ["NVIM_APPNAME"]} if os.environ.get("NVIM_APPNAME") else None
+    n = Nvim(CWD, ["--startuptime", log, FILE], name=f"st{i}", env=env)
     n.wait("local c=require('lazy.core.config').plugins['which-key.nvim']; return c and c._.loaded ~= nil", 30)
     lazy = n.lua("local s=require('lazy').stats(); return {s.startuptime, s.times.LazyDone or 0, s.times.UIEnter or 0}")
     n.close()
