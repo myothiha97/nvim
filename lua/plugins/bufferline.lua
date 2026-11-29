@@ -24,6 +24,19 @@ return {
   {
     "akinsho/bufferline.nvim",
     enabled = ENABLED,
+    -- Bare `nvim` (snacks dashboard): load with the first real file
+    -- (LazyFile), not on LazyVim's VeryLazy. bufferline's setup() forces
+    -- `showtabline = 2`, but the dashboard has just hidden the tab bar
+    -- (`showtabline = 0`) and centred itself, so turning the bar back on at
+    -- VeryLazy pushed the window down a row and the dashboard re-centred: a
+    -- visible jump on every bare start (from 2026-11-13, when bufferline came
+    -- back). The dashboard lists no buffers, so nothing is lost there.
+    -- `nvim <file>` / `nvim .` keep VeryLazy, so their startup is unchanged.
+    -- A function, because lazy.nvim merges list keys across fragments (same as
+    -- `event` in plugins/aerial.lua); argc is final when the spec is read.
+    event = function()
+      return vim.fn.argc(-1) == 0 and { "LazyFile" } or { "VeryLazy" }
+    end,
     -- Close-to-a-side keys follow vim's h/l directions: <leader>bh closes the
     -- buffers to the left, <leader>bl the ones to the right. LazyVim puts
     -- "left" on <leader>bl and "right" on <leader>br, so both are replaced.
