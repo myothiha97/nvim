@@ -14,8 +14,10 @@ return {
       { "<leader>de", function() require("debugging.menu").eval() end, desc = "Eval", mode = { "n", "x" } },
     },
     opts = function(_, opts)
-      -- Long values (a sync.WaitGroup prints ~200 chars) stay inside the panel.
-      --   wrap = false         cuts the value off at the panel edge
+      -- Rows are cut to the panel width already (debugging/variables.lua);
+      -- wrap = true only catches a row that still overflows (a resized
+      -- panel before its next render).
+      --   wrap = false         would cut the value off at the panel edge
       --   expand_lines = true  opens a borderless float as wide as the value on
       --                        cursor, painting over the editor
       opts.wrap = true
@@ -44,6 +46,15 @@ return {
       -- nvim-dap-ui is updated. Check Call Stack after every dap-ui update;
       -- delete this line to roll back. Details: debugging/stacks.lua.
       package.loaded["dapui.components.threads"] = require("debugging.stacks")
+      -- GoLand-style one-line rows `name = {type} value` in Variables,
+      -- Watches and the Evaluate float; empty scopes hidden. Same warning
+      -- (dap-ui INTERNAL modules); details and checks in debugging/
+      -- variables.lua, watches.lua, scopes.lua, evaluate.lua. Delete a line to
+      -- roll back that part to stock.
+      package.loaded["dapui.components.variables"] = require("debugging.variables")
+      package.loaded["dapui.components.watches"] = require("debugging.watches")
+      package.loaded["dapui.components.scopes"] = require("debugging.scopes")
+      package.loaded["dapui.components.hover"] = require("debugging.evaluate")
       require("dapui").setup(opts)
       require("debugging.controls").setup()
       require("debugging.layout").setup()
@@ -51,7 +62,8 @@ return {
     end,
   },
 
-  -- Inline values; Go struct values push the code off screen, so cap them.
+  -- Inline values while stopped, GoLand-style: `name: value` after the end of
+  -- the line. Go struct values push the code off screen, so cap them.
   {
     "theHamsta/nvim-dap-virtual-text",
     -- Required. This plugin has no lazy trigger of its own; declared at the top
@@ -60,12 +72,18 @@ return {
     -- startup. Measured, not theoretical.
     lazy = true,
     opts = {
+      -- The plugin's default on Neovim >= 0.10 is "inline": values inserted
+      -- after each name INSIDE the code (`func greet(u = main.User {…} User)`),
+      -- shifting it right by a different amount on every step. At the line end
+      -- the code never moves (GoLand, VS Code). Trade-off: on a line longer
+      -- than the window the value sits past the right edge; the panel and
+      -- hover still show it.
+      virt_text_pos = "eol",
       display_callback = function(variable, _, _, _, opts)
-        local value = variable.value:gsub("%s+", " ")
-        if #value > 60 then
-          value = vim.fn.strcharpart(value, 0, 59) .. "…"
-        end
-        return opts.virt_text_pos == "inline" and (" = " .. value) or (variable.name .. " = " .. value)
+        -- Same cleanup as the panel rows (type prefix, ` = 0x…`, len/cap).
+        local values = require("debugging.values")
+        local value = values.fit(values.summary(variable.type, variable.value):gsub("%s+", " "), 60)
+        return opts.virt_text_pos == "inline" and (" = " .. value) or (variable.name .. ": " .. value)
       end,
     },
   },

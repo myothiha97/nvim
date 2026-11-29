@@ -5,6 +5,7 @@
 -- `dapui.components.threads` (installed in plugins/ui.lua before
 -- dapui.setup) and reuses its frame renderer unchanged.
 --
+--   * rows read `Goroutine 7  main.worker` (display_name below)
 --   * the stopped goroutine is expanded, every other one starts collapsed
 --   * double-click (or <CR> / za) on a goroutine line toggles it; your choice is
 --     kept per goroutine id until the session ends
@@ -56,6 +57,23 @@ local function all_sessions()
     add(s, 0)
   end
   return list
+end
+
+-- Goroutine rows read like GoLand's goroutine list: `Goroutine 7  main.worker`.
+-- Delve names them `* [Go 7 user:42] main.worker (Thread 3575)`: `*` marks
+-- the selected one (already shown: listed first and highlighted), pprof
+-- labels sit inside the brackets (kept, after the function), and
+-- `(Thread N)` only says it was on an OS thread when stopped. Names that
+-- don't match (other adapters' threads, Delve's "Unreadable goroutine") are
+-- shown as sent.
+local function display_name(name)
+  local id, labels, fn = name:match("^%*? ?%[Go (%d+)(.-)%] (.-)$")
+  if not id then
+    return name
+  end
+  fn = fn:gsub(" %(Thread %d+%)$", "")
+  labels = vim.trim(labels)
+  return ("Goroutine %s  %s%s"):format(id, fn, labels ~= "" and ("  " .. labels) or "")
 end
 
 return function(client, send_ready)
@@ -148,7 +166,7 @@ return function(client, send_ready)
 
         canvas:write(open and config.icons.expanded or config.icons.collapsed, { group = "DapUIDecoration" })
         canvas:write(" ")
-        canvas:write(thread.name, { group = group })
+        canvas:write(display_name(thread.name), { group = group })
         canvas:write("\n")
 
         canvas:add_mapping("expand", function()

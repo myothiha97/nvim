@@ -92,13 +92,13 @@ def _(c):
     stl = n.lua("return vim.api.nvim_eval_statusline(vim.o.statusline, {}).str")
     c.check("Stopped at line 38" in stl, "statusline shows stopped line", stl)
     vars_txt = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
-    c.check("total" in vars_txt and "i" in vars_txt and "Myo" in vars_txt, "Variables shows locals incl. struct", vars_txt)
+    c.check("total" in vars_txt and "i" in vars_txt and "u = {main.User}" in vars_txt, "Variables shows locals incl. struct", vars_txt)
     layout_before = [(w["ft"], w["w"], w["h"]) for w in st(n)["wins"] if not w["float"]]
     # continue -> same bp next iteration
     n.keys("<leader>dc")
     wait_stopped(n, line=38)
     vars_txt = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
-    c.check(re.search(r"\bi int = 1\b", vars_txt), "Variables updated after continue (i = 1)", vars_txt)
+    c.check(re.search(r"\bi = \{int\} 1\b", vars_txt), "Variables updated after continue (i = 1)", vars_txt)
     layout_after = [(w["ft"], w["w"], w["h"]) for w in st(n)["wins"] if not w["float"]]
     c.check(layout_before == layout_after, "layout did not move between stops", (layout_before, layout_after))
     # remove bp and run to end
@@ -205,13 +205,13 @@ def _(c):
     wait_stopped(n, line=38)
     n.keys("<leader>dc")
     wait_stopped(n, line=38)
-    c.check(re.search(r"\bi int = 2\b", scopes(n)), "advanced to i = 2 before restart", scopes(n))
+    c.check(re.search(r"\bi = \{int\} 2\b", scopes(n)), "advanced to i = 2 before restart", scopes(n))
     n.keys("<leader>dR")
     n.wait("local s=require('dap').session(); return s and s.stopped_thread_id ~= nil and s.current_frame ~= nil and s.current_frame.line == 38", 30)
     time.sleep(1.0)
     s = st(n)
     c.check(s["nsessions"] == 1, "<leader>dR restart -> exactly one session", s["nsessions"])
-    c.check(re.search(r"\bi int = 0\b", scopes(n)), "restart really restarted the program (i = 0)", scopes(n))
+    c.check(re.search(r"\bi = \{int\} 0\b", scopes(n)), "restart really restarted the program (i = 0)", scopes(n))
     n.keys("<leader>dt")
     wait_no_session(n)
 
@@ -241,7 +241,7 @@ def _(c):
     pick_config(n)
     s = wait_stopped(n, line=38)
     vars_txt = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
-    c.check(re.search(r"\bi int = 3\b", vars_txt), "conditional bp stops only when i == 3", vars_txt)
+    c.check(re.search(r"\bi = \{int\} 3\b", vars_txt), "conditional bp stops only when i == 3", vars_txt)
     n.keys("<leader>dc")
     n.wait("return package.loaded['dap'] and require('dap').session() == nil", 30, "exit")
     time.sleep(0.5)
@@ -261,7 +261,7 @@ def _(c):
     n.keys("<leader>dl")
     wait_stopped(n, line=38)
     vars_txt = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
-    c.check(re.search(r"\bi int = 1\b", vars_txt), "hit count 2 stops on second hit (i = 1)", vars_txt)
+    c.check(re.search(r"\bi = \{int\} 1\b", vars_txt), "hit count 2 stops on second hit (i = 1)", vars_txt)
     n.keys("<leader>dt")
     wait_no_session(n)
     # disable line bp -> not hit
@@ -341,7 +341,7 @@ def _(c):
     time.sleep(0.4)
     n.lua("vim.fn.setreg('+','') vim.fn.setreg('\"','')")
     n.keys("gg")
-    n.lua("local l=vim.api.nvim_buf_get_lines(0,0,-1,false) for i,x in ipairs(l) do if x:find('u main.User') or x:find(' u ') then vim.api.nvim_win_set_cursor(0,{i,0}) return end end")
+    n.lua("local l=vim.api.nvim_buf_get_lines(0,0,-1,false) for i,x in ipairs(l) do if x:find(' u = ') then vim.api.nvim_win_set_cursor(0,{i,0}) return end end")
     n.keys("y")
     time.sleep(0.6)
     reg = n.lua("return vim.fn.getreg('+') .. ' | ' .. vim.fn.getreg('\"')")
@@ -351,6 +351,166 @@ def _(c):
     bad, _ = errors_in_messages(n)
     c.check(not bad, "no Lua errors", "\n".join(bad))
 
+# ------------------------------------------------------- panel rows (GoLand)
+def panel_cursor(n, ft, pat):
+    """Focus the panel `ft` and put the cursor on the first line containing `pat`."""
+    return n.lua("""
+      local ft, pat = ...
+      for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.bo[b].filetype == ft then
+          vim.api.nvim_set_current_win(w)
+          for i, l in ipairs(vim.api.nvim_buf_get_lines(b, 0, -1, false)) do
+            if l:find(pat, 1, true) then vim.api.nvim_win_set_cursor(w, {i, 0}) return i end
+          end
+        end
+      end
+      return nil""", ft, pat)
+
+
+def panel_text(n, ft):
+    return n.lua("local ft = ... for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype==ft then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end return ''", ft) or ""
+
+
+@test("go/panel-rows")
+def _(c):
+    n = go(c)
+    n.keys(":25<CR><BP>")
+    pick_config(n)
+    wait_stopped(n, line=25)
+    time.sleep(0.8)
+    v = scopes(n)
+    rows = [l for l in v.splitlines() if l.strip() and not l.strip().endswith(":")]
+    c.check(rows and all(" = " in l for l in rows), "every Variables line is a `name = ...` row (no wrapped value lines)", v)
+    c.check("u = {main.User}" in v and "main.User = main.User" not in v, "row reads `u = {main.User}`, type not repeated", v)
+    c.check('msg = {string} "hi Myo (29)"' in v, 'scalar row `msg = {string} "hi Myo (29)"`', v)
+    width = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='dapui_scopes' then local i=vim.fn.getwininfo(w)[1] return i.width - i.textoff end end")
+    wide = [l for l in v.splitlines() if n.lua("return vim.fn.strdisplaywidth(...)", l) > width]
+    c.check(width and not wide, f"no row wider than the panel text area ({width} cells)", wide)
+    # Inline values (F4): after the end of the line, `name: value`, never inside the code
+    vt = n.lua("""
+      local ns = vim.api.nvim_get_namespaces()['nvim-dap-virtual-text']
+      local out = {}
+      if not ns then return out end
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_get_name(b):match('/main%.go$') then
+          for _, m in ipairs(vim.api.nvim_buf_get_extmarks(b, ns, 0, -1, { details = true })) do
+            local t = ''
+            for _, chunk in ipairs(m[4].virt_text or {}) do t = t .. chunk[1] end
+            out[#out + 1] = { line = m[2] + 1, pos = m[4].virt_text_pos, text = t }
+          end
+        end
+      end
+      return out""") or []
+    c.check(vt and all(m["pos"] == "eol" for m in vt), "inline values sit at the end of the line, never inside the code (F4)", vt)
+    c.check(any(m["line"] == 24 and m["text"].strip() == 'msg: "hi Myo (29)"' for m in vt), 'inline value on line 24 reads `msg: "hi Myo (29)"`', vt)
+    # expand u, then the pointer Inner: its field shows directly (no unnamed level)
+    panel_cursor(n, "dapui_scopes", " u = ")
+    n.keys("<CR>")
+    time.sleep(0.8)
+    v = scopes(n)
+    c.check(re.search(r"Tags = \{\[\]string\} len:2, cap:2$", v, re.M), "slice row: len/cap (elements dropped: they don't fit 46 columns)", v)
+    c.check("Inner = {*main.Inner}" in v, "pointer row `Inner = {*main.Inner}`", v)
+    panel_cursor(n, "dapui_scopes", "Inner = ")
+    n.keys("<CR>")
+    time.sleep(0.8)
+    v = scopes(n)
+    lines = v.splitlines()
+    i = next((k for k, l in enumerate(lines) if "Inner = " in l), None)
+    nxt = lines[i + 1] if i is not None and i + 1 < len(lines) else ""
+    c.check("Note = {string}" in nxt, "pointer opens straight on its field (Note right under Inner)", v)
+    c.check("= {main.Inner}" not in v, "no unnamed `= {main.Inner}` level", v)
+    c.check("…" in nxt and "debug sidebar" not in nxt, "long string is cut to one line with …", nxt)
+    c.shot("rows")
+    # y copies the whole value through the skipped pointer level
+    panel_cursor(n, "dapui_scopes", "Note = ")
+    n.lua("vim.fn.setreg('+','') vim.fn.setreg('\"','')")
+    n.keys("y")
+    time.sleep(0.8)
+    reg = n.lua("return vim.fn.getreg('\"')")
+    c.check("46-column debug sidebar" in reg, "y on a field under a pointer copies the full value", reg)
+    # <CR> on the cut value opens it whole in a float
+    panel_cursor(n, "dapui_scopes", "Note = ")
+    n.keys("<CR>")
+    time.sleep(1)
+    fl = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.api.nvim_win_get_config(w).relative ~= '' then local t=table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w),0,-1,false),' ') if t:find('sidebar') then return t end end end return ''")
+    c.check("46-column debug sidebar" in fl, "<CR> on a cut value shows the whole value in a float", fl)
+    c.shot("full_value")
+    n.keys("<Esc>")
+    # Watches use the same row
+    n.keys("<leader>dW")
+    time.sleep(0.6)
+    n.keys("i")
+    n.keys("u.Tags<CR>")
+    time.sleep(1)
+    n.keys("<Esc>")
+    time.sleep(0.6)
+    w_txt = panel_text(n, "dapui_watches")
+    c.check(re.search(r"u\.Tags = \{\[\]string\} len:2, cap:2$", w_txt, re.M), "watch row uses the same format", w_txt)
+    n.keys("<leader>dt")
+    wait_no_session(n)
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors", "\n".join(bad))
+
+
+@test("go/panel-details")
+def _(c):
+    n = go(c)
+    n.keys(":50<CR><BP>")
+    pick_config(n)
+    wait_stopped(n, line=50)
+    time.sleep(0.8)
+    v = scopes(n)
+    c.check("Locals" in v and "Globals" not in v, "empty `Globals (package main):` scope hidden by default", v)
+    stacks = panel_text(n, "dapui_stacks")
+    first = next((l.strip() for l in stacks.splitlines() if "Goroutine" in l), "")
+    c.check(re.search(r"Goroutine 1  main\.main$", first), "goroutine row reads `Goroutine 1  main.main`", stacks)
+    c.check("[Go " not in stacks and "(Thread" not in stacks, "no `[Go N]` / `(Thread N)` in Call Stack", stacks)
+    # channel: Go's runtime bookkeeping hidden, the useful fields kept
+    panel_cursor(n, "dapui_scopes", "out = ")
+    n.keys("<CR>")
+    time.sleep(0.8)
+    v = scopes(n)
+    c.check("out = {chan int} len:3, cap:3" in v, "channel row `out = {chan int} len:3, cap:3`", v)
+    kept = all(re.search(r"\b%s = " % f, v) for f in ("qcount", "dataqsiz", "closed", "buf", "recvq", "sendq"))
+    c.check(kept, "expanded channel keeps qcount, dataqsiz, closed, buf, recvq, sendq", v)
+    c.check(not re.search(r"\b(elemtype|elemsize|sendx|recvx|lock|timer|bubble) = ", v), "channel runtime fields hidden by default", v)
+    c.check("runtime fields · <leader>dH" in v, "a line under the channel says what is hidden", v)
+    c.shot("details_hidden")
+    # <leader>dH shows the details, again hides them
+    n.keys("<leader>dH")
+    time.sleep(1)
+    v = scopes(n)
+    c.check(re.search(r"\belemtype = ", v) and "Globals" in v, "<leader>dH shows channel runtime fields and the empty scope", v)
+    c.shot("details_shown")
+    n.keys("<leader>dH")
+    time.sleep(1)
+    v = scopes(n)
+    c.check(not re.search(r"\belemtype = ", v) and "Globals" not in v, "<leader>dH again hides them", v)
+    # Evaluate float uses the same row
+    n.lua("""for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      local b = vim.api.nvim_win_get_buf(w)
+      if vim.bo[b].filetype == 'go' and vim.api.nvim_win_get_config(w).relative == '' then
+        vim.api.nvim_set_current_win(w)
+        local l = vim.api.nvim_buf_get_lines(b, 39, 40, false)[1]
+        vim.api.nvim_win_set_cursor(w, {40, (l:find('(u)', 1, true))})
+      end
+    end""")
+    n.keys("<leader>de")
+    time.sleep(1.2)
+    fl = panel_text(n, "dapui_hover")
+    c.check("u = {main.User}" in fl and "main.User = main.User" not in fl, "Evaluate float reads `u = {main.User} …`, type once", fl)
+    c.shot("evaluate")
+    n.lua("for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == 'dapui_hover' then vim.api.nvim_set_current_win(w) end end")
+    n.keys("<CR>")
+    time.sleep(1)
+    fl = panel_text(n, "dapui_hover")
+    c.check('Name = {string} "Myo"' in fl, "Evaluate float expands into the same rows", fl)
+    n.keys("<Esc>")
+    n.keys("<leader>dt")
+    wait_no_session(n)
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors", "\n".join(bad))
 
 @test("go/goroutines-callstack")
 def _(c):
@@ -362,7 +522,7 @@ def _(c):
     stacks = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_stacks' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
     c.shot("goroutines")
     c.check("main.worker" in stacks, "Call Stack shows the worker goroutine", stacks)
-    c.check(len(re.findall(r"\[Go \d+\]", stacks)) >= 2, "several goroutines listed", stacks)
+    c.check(len(re.findall(r"Goroutine \d+  ", stacks)) >= 2, "several goroutines listed (`Goroutine N  fn` rows)", stacks)
     # continue to hit the other workers: list must refresh (freshness fix)
     n.keys("<leader>dc")
     wait_stopped(n, line=30)
@@ -389,11 +549,18 @@ def _(c):
     reason = n.lua("local s=require('dap').session(); return s and s.current_frame and (s.current_frame.name .. ':' .. tostring(s.current_frame.line)) or ''")
     c.note("stopped at: " + str(reason))
     c.check(s["frame"] and (s["frame"]["line"] == 58 or "panic" in (s["frame"]["name"] or "")), "stops on runtime panic", s["frame"])
-    c.check(s["cur"]["file"] == "main.go" and s["cur"]["line"] == 58, "[known F3] editor shows user line that panicked", s["cur"])
+    # F3 fixed 2026-11-29 (delve.lua): the frame moves to user code once nvim-dap's own jump is done.
+    try:
+        n.wait("local s=require('dap').session() return s and s.current_frame and s.current_frame.line == 58 and vim.api.nvim_buf_get_name(0):match('main%.go$') ~= nil and vim.fn.line('.') == 58 or false", 8, "user frame")
+    except Exception:
+        pass
+    s = st(n)
+    c.check(s["cur"]["file"] == "main.go" and s["cur"]["line"] == 58, "editor shows user line that panicked (F3)", s["cur"])
+    c.check(s["frame"] and s["frame"]["name"] == "main.main", "current frame is main.main, not Go runtime (F3)", s["frame"])
     out = repl_text(n)
     msgs = n.messages()
     notes = json.dumps(notif_history(n))
-    c.check("nil map" in out or "nil map" in msgs or "nil map" in notes, "[known F3] panic message shown to the user", out[-400:])
+    c.check("nil map" in out or "nil map" in msgs or "nil map" in notes, "panic message shown to the user (F3)", notes[-400:])
     n.keys("<leader>dt")
     wait_no_session(n)
 
@@ -459,6 +626,7 @@ def _(c):
     c.shot("hover")
     hover_txt = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.api.nvim_win_get_config(w).relative ~= '' then return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w),0,-1,false),' ') end end return ''")
     c.check(fl and "0" in hover_txt, "mouse hover shows variable value while stopped", (hover_txt, st(n)["wins"]))
+    c.check(re.search(r"total = \{int\} \d+", hover_txt), "hover reads total = {int} N (panel row format)", hover_txt)
     n.keys("<leader>dt")
     wait_no_session(n)
 
