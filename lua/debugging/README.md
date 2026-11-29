@@ -132,6 +132,12 @@ One line per variable, GoLand-style (`values.lua`, `variables.lua`, `watches.lua
 - Other adapters (js-debug, debugpy, netcoredbg) get the same one-line rows;
   their values pass through unchanged apart from the cut.
 
+Inline values in the code (nvim-dap-virtual-text, `plugins/ui.lua`) follow
+GoLand too: `name: value` after the end of the line, cleaned the same way and
+capped at 60 characters, so the code never shifts while you step. On a line
+longer than the window the value sits past the right edge; the panel and hover
+still show it.
+
 ## Languages
 
 | Language | Adapter (installed by) | Start | Tests |

@@ -4,9 +4,11 @@ Branch `feat/debugger-ui-polish`.
 
 **Decision (Myo, 2026-11-26): build items 1–5 (the core rows) only; the sidebar stays at
 46 columns. Items 6–8 are not chosen and stay as they are: channel children keep all
-of Go's `hchan` fields, goroutine rows keep Delve's names, inline values stay inline (F4
-open).** What shipped is described in `lua/debugging/README.md`, "Variables and Watches
-rows".
+of Go's `hchan` fields, goroutine rows keep Delve's names.** What shipped is described in
+`lua/debugging/README.md`, "Variables and Watches rows".
+
+**Update (Myo, 2026-11-29): item 8 added.** Inline values now sit at the end of the line as
+`name: value` (GoLand), closing F4.
 
 Goal (Myo, 2026-11-26): features are done; what is left
 is **how information is shown** in Variables, Watches, Call Stack / goroutines and the

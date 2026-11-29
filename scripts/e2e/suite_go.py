@@ -387,6 +387,23 @@ def _(c):
     width = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='dapui_scopes' then local i=vim.fn.getwininfo(w)[1] return i.width - i.textoff end end")
     wide = [l for l in v.splitlines() if n.lua("return vim.fn.strdisplaywidth(...)", l) > width]
     c.check(width and not wide, f"no row wider than the panel text area ({width} cells)", wide)
+    # Inline values (F4): after the end of the line, `name: value`, never inside the code
+    vt = n.lua("""
+      local ns = vim.api.nvim_get_namespaces()['nvim-dap-virtual-text']
+      local out = {}
+      if not ns then return out end
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_get_name(b):match('/main%.go$') then
+          for _, m in ipairs(vim.api.nvim_buf_get_extmarks(b, ns, 0, -1, { details = true })) do
+            local t = ''
+            for _, chunk in ipairs(m[4].virt_text or {}) do t = t .. chunk[1] end
+            out[#out + 1] = { line = m[2] + 1, pos = m[4].virt_text_pos, text = t }
+          end
+        end
+      end
+      return out""") or []
+    c.check(vt and all(m["pos"] == "eol" for m in vt), "inline values sit at the end of the line, never inside the code (F4)", vt)
+    c.check(any(m["line"] == 24 and m["text"].strip() == 'msg: "hi Myo (29)"' for m in vt), 'inline value on line 24 reads `msg: "hi Myo (29)"`', vt)
     # expand u, then the pointer Inner: its field shows directly (no unnamed level)
     panel_cursor(n, "dapui_scopes", " u = ")
     n.keys("<CR>")
