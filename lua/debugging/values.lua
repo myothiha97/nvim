@@ -161,4 +161,42 @@ function M.is_chan(t)
   return t ~= nil and (t:match("^chan[ <]") ~= nil or t:match("^<%-chan ") ~= nil)
 end
 
+-- Details hidden by default (Myo, 2026-11-29), shown again with <leader>dH
+-- (M.toggle_details) until Neovim restarts:
+--   * rows Delve can't read: `~r0 = (unreadable could not find loclist …)`,
+--     the unnamed return value before the function returns (GoLand: "Show
+--     unreadable variables")
+--   * scopes with no variables: an empty `Globals (package main):` header
+--   * a channel's runtime bookkeeping (Go's hchan). An expanded channel keeps
+--     what answers "what is in it, who is waiting": qcount (len), dataqsiz
+--     (cap), closed, buf, recvq, sendq.
+M.show_details = false
+
+M.CHAN_INTERNALS = {
+  elemsize = true,
+  elemtype = true,
+  sendx = true,
+  recvx = true,
+  lock = true,
+  timer = true,
+  bubble = true,
+}
+
+-- True when `variable` (a child of a value of type `parent_type`, or of a
+-- scope when nil) is one of the details above.
+function M.is_detail(parent_type, variable)
+  if (variable.value or ""):match("^%(unreadable") then
+    return true
+  end
+  return M.is_chan(parent_type) and M.CHAN_INTERNALS[variable.name] == true
+end
+
+function M.toggle_details()
+  M.show_details = not M.show_details
+  vim.notify(M.show_details and "Debug details shown" or "Debug details hidden", vim.log.levels.INFO)
+  if package.loaded["dapui"] then
+    require("dapui").update_render({}) -- re-renders every panel
+  end
+end
+
 return M

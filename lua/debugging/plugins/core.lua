@@ -80,6 +80,9 @@ return {
       { "<leader>dv", focus_element("scopes"), desc = "Variables" },
       { "<leader>dW", focus_element("watches"), desc = "Watches" },
       { "<leader>dp", focus_element("breakpoints"), desc = "Breakpoints List" },
+      -- Hidden by default: unreadable `~r0` rows, empty scopes, channel
+      -- runtime fields (debugging/values.lua). Until Neovim restarts.
+      { "<leader>dH", function() require("debugging.values").toggle_details() end, desc = "Show/Hide Debug Details" },
       -- Breakpoint list as a picker (same UI as <leader>xd / xD): m = markers,
       -- lowercase = this file, uppercase = project.
       { "<leader>dm", function() require("debugging.list").open("file") end, desc = "Breakpoints (current file)" },
@@ -168,6 +171,11 @@ return {
           end, 300)
         end
       end
+
+      -- Go panic: show the message, stop on your line, not runtime/panic.go
+      -- (delve.lua, "Panic / fatal error stops"). One table check per stop.
+      dap.listeners.after.event_stopped["debugging_panic"] = delve.on_stopped
+      dap.listeners.after.scopes["debugging_panic"] = delve.on_scopes
 
       dap.listeners.after.event_initialized["debugging_core"] = function(session)
         if #delve.fn_breakpoints > 0 then

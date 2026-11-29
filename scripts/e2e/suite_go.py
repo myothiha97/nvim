@@ -453,6 +453,65 @@ def _(c):
     c.check(not bad, "no Lua errors", "\n".join(bad))
 
 
+@test("go/panel-details")
+def _(c):
+    n = go(c)
+    n.keys(":50<CR><BP>")
+    pick_config(n)
+    wait_stopped(n, line=50)
+    time.sleep(0.8)
+    v = scopes(n)
+    c.check("Locals" in v and "Globals" not in v, "empty `Globals (package main):` scope hidden by default", v)
+    stacks = panel_text(n, "dapui_stacks")
+    first = next((l.strip() for l in stacks.splitlines() if "Goroutine" in l), "")
+    c.check(re.search(r"Goroutine 1  main\.main$", first), "goroutine row reads `Goroutine 1  main.main`", stacks)
+    c.check("[Go " not in stacks and "(Thread" not in stacks, "no `[Go N]` / `(Thread N)` in Call Stack", stacks)
+    # channel: Go's runtime bookkeeping hidden, the useful fields kept
+    panel_cursor(n, "dapui_scopes", "out = ")
+    n.keys("<CR>")
+    time.sleep(0.8)
+    v = scopes(n)
+    c.check("out = {chan int} len:3, cap:3" in v, "channel row `out = {chan int} len:3, cap:3`", v)
+    kept = all(re.search(r"\b%s = " % f, v) for f in ("qcount", "dataqsiz", "closed", "buf", "recvq", "sendq"))
+    c.check(kept, "expanded channel keeps qcount, dataqsiz, closed, buf, recvq, sendq", v)
+    c.check(not re.search(r"\b(elemtype|elemsize|sendx|recvx|lock|timer|bubble) = ", v), "channel runtime fields hidden by default", v)
+    c.check("runtime fields · <leader>dH" in v, "a line under the channel says what is hidden", v)
+    c.shot("details_hidden")
+    # <leader>dH shows the details, again hides them
+    n.keys("<leader>dH")
+    time.sleep(1)
+    v = scopes(n)
+    c.check(re.search(r"\belemtype = ", v) and "Globals" in v, "<leader>dH shows channel runtime fields and the empty scope", v)
+    c.shot("details_shown")
+    n.keys("<leader>dH")
+    time.sleep(1)
+    v = scopes(n)
+    c.check(not re.search(r"\belemtype = ", v) and "Globals" not in v, "<leader>dH again hides them", v)
+    # Evaluate float uses the same row
+    n.lua("""for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      local b = vim.api.nvim_win_get_buf(w)
+      if vim.bo[b].filetype == 'go' and vim.api.nvim_win_get_config(w).relative == '' then
+        vim.api.nvim_set_current_win(w)
+        local l = vim.api.nvim_buf_get_lines(b, 39, 40, false)[1]
+        vim.api.nvim_win_set_cursor(w, {40, (l:find('(u)', 1, true))})
+      end
+    end""")
+    n.keys("<leader>de")
+    time.sleep(1.2)
+    fl = panel_text(n, "dapui_hover")
+    c.check("u = {main.User}" in fl and "main.User = main.User" not in fl, "Evaluate float reads `u = {main.User} …`, type once", fl)
+    c.shot("evaluate")
+    n.lua("for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == 'dapui_hover' then vim.api.nvim_set_current_win(w) end end")
+    n.keys("<CR>")
+    time.sleep(1)
+    fl = panel_text(n, "dapui_hover")
+    c.check('Name = {string} "Myo"' in fl, "Evaluate float expands into the same rows", fl)
+    n.keys("<Esc>")
+    n.keys("<leader>dt")
+    wait_no_session(n)
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors", "\n".join(bad))
+
 @test("go/goroutines-callstack")
 def _(c):
     n = go(c)
@@ -463,7 +522,7 @@ def _(c):
     stacks = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_stacks' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
     c.shot("goroutines")
     c.check("main.worker" in stacks, "Call Stack shows the worker goroutine", stacks)
-    c.check(len(re.findall(r"\[Go \d+\]", stacks)) >= 2, "several goroutines listed", stacks)
+    c.check(len(re.findall(r"Goroutine \d+  ", stacks)) >= 2, "several goroutines listed (`Goroutine N  fn` rows)", stacks)
     # continue to hit the other workers: list must refresh (freshness fix)
     n.keys("<leader>dc")
     wait_stopped(n, line=30)
@@ -490,11 +549,18 @@ def _(c):
     reason = n.lua("local s=require('dap').session(); return s and s.current_frame and (s.current_frame.name .. ':' .. tostring(s.current_frame.line)) or ''")
     c.note("stopped at: " + str(reason))
     c.check(s["frame"] and (s["frame"]["line"] == 58 or "panic" in (s["frame"]["name"] or "")), "stops on runtime panic", s["frame"])
-    c.check(s["cur"]["file"] == "main.go" and s["cur"]["line"] == 58, "[known F3] editor shows user line that panicked", s["cur"])
+    # F3 fixed 2026-11-29 (delve.lua): the frame moves to user code once nvim-dap's own jump is done.
+    try:
+        n.wait("local s=require('dap').session() return s and s.current_frame and s.current_frame.line == 58 and vim.api.nvim_buf_get_name(0):match('main%.go$') ~= nil and vim.fn.line('.') == 58 or false", 8, "user frame")
+    except Exception:
+        pass
+    s = st(n)
+    c.check(s["cur"]["file"] == "main.go" and s["cur"]["line"] == 58, "editor shows user line that panicked (F3)", s["cur"])
+    c.check(s["frame"] and s["frame"]["name"] == "main.main", "current frame is main.main, not Go runtime (F3)", s["frame"])
     out = repl_text(n)
     msgs = n.messages()
     notes = json.dumps(notif_history(n))
-    c.check("nil map" in out or "nil map" in msgs or "nil map" in notes, "[known F3] panic message shown to the user", out[-400:])
+    c.check("nil map" in out or "nil map" in msgs or "nil map" in notes, "panic message shown to the user (F3)", notes[-400:])
     n.keys("<leader>dt")
     wait_no_session(n)
 
@@ -560,6 +626,7 @@ def _(c):
     c.shot("hover")
     hover_txt = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.api.nvim_win_get_config(w).relative ~= '' then return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w),0,-1,false),' ') end end return ''")
     c.check(fl and "0" in hover_txt, "mouse hover shows variable value while stopped", (hover_txt, st(n)["wins"]))
+    c.check(re.search(r"total = \{int\} \d+", hover_txt), "hover reads total = {int} N (panel row format)", hover_txt)
     n.keys("<leader>dt")
     wait_no_session(n)
 

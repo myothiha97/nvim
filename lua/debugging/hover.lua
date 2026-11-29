@@ -67,9 +67,15 @@ function M.request(bufnr, line, s, e, on_result)
         on_result(nil)
         return
       end
-      local typ = (resp.type and resp.type ~= "") and (" " .. resp.type) or ""
+      -- Same reading as the panel rows (debugging/values.lua), GoLand-style
+      -- `expr = {type} value`: Delve's repeated type prefix dropped, an
+      -- error shows its message, slices len/cap. Not cut: the float wraps,
+      -- and the whole value is what a hover is for.
+      local values = require("debugging.values")
+      local typ = values.type_text(resp.type, 200)
+      local value = values.value_text(resp.type, resp.result, math.huge, (resp.variablesReference or 0) > 0)
       -- Values can span lines (strings, some adapters' structs).
-      local lines = vim.split(expr .. typ .. " = " .. resp.result, "\n", { plain = true })
+      local lines = vim.split(expr .. " = " .. (typ ~= "" and (typ .. " ") or "") .. value, "\n", { plain = true })
       table.insert(lines, 1, "```" .. ft)
       table.insert(lines, "```")
       on_result(lines)

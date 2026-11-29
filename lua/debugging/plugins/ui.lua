@@ -46,12 +46,15 @@ return {
       -- nvim-dap-ui is updated. Check Call Stack after every dap-ui update;
       -- delete this line to roll back. Details: debugging/stacks.lua.
       package.loaded["dapui.components.threads"] = require("debugging.stacks")
-      -- GoLand-style one-line rows `name = {type} value` in Variables and
-      -- Watches. Same warning (dap-ui INTERNAL modules); details and checks in
-      -- debugging/variables.lua and debugging/watches.lua. Delete both lines to
-      -- roll back to stock rows.
+      -- GoLand-style one-line rows `name = {type} value` in Variables,
+      -- Watches and the Evaluate float; empty scopes hidden. Same warning
+      -- (dap-ui INTERNAL modules); details and checks in debugging/
+      -- variables.lua, watches.lua, scopes.lua, evaluate.lua. Delete a line to
+      -- roll back that part to stock.
       package.loaded["dapui.components.variables"] = require("debugging.variables")
       package.loaded["dapui.components.watches"] = require("debugging.watches")
+      package.loaded["dapui.components.scopes"] = require("debugging.scopes")
+      package.loaded["dapui.components.hover"] = require("debugging.evaluate")
       require("dapui").setup(opts)
       require("debugging.controls").setup()
       require("debugging.layout").setup()

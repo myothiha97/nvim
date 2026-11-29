@@ -92,9 +92,11 @@ end
 local M = { show_full = show_full, panel_width = panel_width }
 
 ---@param client dapui.DAPClient
----@param opts? { filetype: string } panel whose window width rows are cut to
+---@param opts? { filetype?: string, width?: fun(): integer } the panel whose
+---  window width rows are cut to, or a fixed width (the Evaluate float)
 function M.new(client, send_ready, opts)
   local filetype = opts and opts.filetype or "dapui_scopes"
+  local fixed_width = opts and opts.width
   local expanded_children = {}
 
   ---@type fun(value: string) | nil
@@ -125,12 +127,13 @@ function M.new(client, send_ready, opts)
   ---@param parent_ref integer
   ---@param indent integer
   ---@param parent? table the variable being expanded (nil for a scope / watch root)
-  local function render(canvas, parent_path, parent_ref, indent, parent)
+  ---@param prefetched? table[] the children, already requested (debugging/scopes.lua)
+  local function render(canvas, parent_path, parent_ref, indent, parent, prefetched)
     if not canvas.prompt and prompt_func then
       canvas:set_prompt("> ", prompt_func, { fill = prompt_fill })
     end
     indent = indent or 0
-    local variables = fetch(parent_ref)
+    local variables = prefetched or fetch(parent_ref)
     -- Pointer / interface: show the pointee's fields directly.
     local hops = 0
     while parent and hops < 3 do
@@ -141,13 +144,23 @@ function M.new(client, send_ready, opts)
       parent, parent_ref, hops = inner, inner.variablesReference, hops + 1
       variables = fetch(parent_ref)
     end
+    -- Details hidden unless <leader>dH (values.is_detail).
+    local hidden = 0
+    if not values.show_details then
+      local parent_type = parent and parent.type
+      variables = vim.tbl_filter(function(v)
+        local detail = values.is_detail(parent_type, v)
+        hidden = hidden + (detail and 1 or 0)
+        return not detail
+      end, variables)
+    end
     if config.render.sort_variables then
       table.sort(variables, config.render.sort_variables)
     end
     if vim.in_fast_event() then
       nio.scheduler()
     end
-    local width = panel_width(filetype) - 1 -- a cell of slack: an exact fit must not wrap
+    local width = (fixed_width and fixed_width() or panel_width(filetype)) - 1 -- slack: an exact fit must not wrap
 
     for _, variable in pairs(variables) do
       local var_path = parent_path .. "." .. variable.name
@@ -205,6 +218,15 @@ function M.new(client, send_ready, opts)
       if expanded_children[var_path] and expandable then
         render(canvas, var_path, variable.variablesReference, indent + config.render.indent, variable)
       end
+    end
+    -- An expanded channel says what it hides, so the fields stay findable.
+    -- (Hidden unreadable rows get no line: that would be noise again.)
+    if hidden > 0 and parent and values.is_chan(parent.type) then
+      canvas:write({
+        string.rep(" ", indent + 2),
+        { ("⋯ %d runtime fields · <leader>dH shows them"):format(hidden), group = "Comment" },
+        "\n",
+      })
     end
   end
 

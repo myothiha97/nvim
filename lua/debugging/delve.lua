@@ -32,6 +32,61 @@ function M.on_config(config)
   return config
 end
 
+-- Panic / fatal error stops (F3 in the 2026-11-23 e2e report).
+-- Delve stops with reason "exception", description "panic" (or "fatal
+-- error") and the message in `text`. nvim-dap put that message only in a
+-- diagnostic on the top frame, which is inside Go's runtime/panic.go, so it
+-- was never seen, and the editor showed runtime source instead of your code.
+-- Here: the message is notified, and once nvim-dap has finished its own jump
+-- (its `scopes` request for the top frame), the first frame that is not Go
+-- runtime (Delve marks runtime frames "subtle") becomes the current one, so
+-- the editor, Variables and inline values show the line that panicked.
+-- Runtime frames stay one `t` away in Call Stack.
+-- !! Uses nvim-dap's `session:_frame_set` (internal; dap-ui uses it too to
+-- open a frame from Call Stack). If it disappears after an nvim-dap update,
+-- the message is still notified and the stop stays in runtime/panic.go.
+local panic_pending = nil -- session id whose next scopes reply should move frames
+
+local function is_go(session)
+  return session and session.config and (session.config.type == "go" or session.config.type == "delve")
+end
+
+function M.on_stopped(session, body)
+  panic_pending = nil
+  if not is_go(session) or not body or body.reason ~= "exception" then
+    return
+  end
+  if body.description ~= "panic" and body.description ~= "fatal error" then
+    return
+  end
+  local text = (body.text and body.text ~= "") and body.text or "(no message)"
+  vim.schedule(function()
+    vim.notify(("%s: %s"):format(body.description, text), vim.log.levels.ERROR, { title = "Go " .. body.description })
+  end)
+  panic_pending = session.id
+end
+
+function M.on_scopes(session)
+  if panic_pending ~= session.id then
+    return
+  end
+  panic_pending = nil -- before _frame_set: it requests scopes again
+  local thread = session.threads and session.threads[session.stopped_thread_id]
+  local current = session.current_frame
+  if not thread or not thread.frames or not current or current.presentationHint ~= "subtle" then
+    return
+  end
+  if type(session._frame_set) ~= "function" then
+    return
+  end
+  for _, frame in ipairs(thread.frames) do
+    if frame.source and frame.presentationHint ~= "subtle" then
+      session:_frame_set(frame)
+      return
+    end
+  end
+end
+
 -- Function breakpoints: stop on entry to a function by name (`main.worker`,
 -- `(*Server).Handle`) without opening the file. nvim-dap keeps no state for
 -- them, so the list lives here, is persisted by debugging.breakpoints, and is

@@ -10,6 +10,11 @@ of Go's `hchan` fields, goroutine rows keep Delve's names.** What shipped is des
 **Update (Myo, 2026-11-29): item 8 added.** Inline values now sit at the end of the line as
 `name: value` (GoLand), closing F4.
 
+**Update (Myo, 2026-11-29): second pass** after a pane-by-pane audit
+(`ui-audit-2026-11-29.md`): Evaluate float and hover in the row format, goroutine rows
+(item 7), channel runtime fields (item 6) and other noise rows hidden behind `<leader>dH`,
+and the Go panic message (F3).
+
 Goal (Myo, 2026-11-26): features are done; what is left
 is **how information is shown** in Variables, Watches, Call Stack / goroutines and the
 other panes, with GoLand as the main reference and VS Code second.

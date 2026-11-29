@@ -30,6 +30,8 @@ Plan and research: `/mnt/project-files/go-debugger/go-debugger-gui-plan.md`
 | `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context) |
 | `values.lua` | How a value reads in a panel row: type prefix dropped, `len:3, cap:8`, error messages, decimal integers, cut to fit (pure string functions) |
 | `variables.lua`, `watches.lua` | Variables and Watches rows, GoLand-style `name = {type} value`, one line each (replace dap-ui's row renderers) |
+| `scopes.lua` | Variables scope headers (`Locals:`); leaves out a scope with no variables (replaces dap-ui's scopes component) |
+| `evaluate.lua` | Evaluate float (`<leader>de`, right-click → Evaluate) in the same row format (replaces dap-ui's hover component) |
 | `repl_complete.lua` | REPL completion: blink source fed by the adapter's `completions` request (dap-repl only) |
 | `list.lua` | Breakpoint list picker (`<leader>dm` file, `<leader>dM` project), same look as `<leader>xd` |
 
@@ -87,6 +89,7 @@ disabled one in `breakpoints.lua`; colours link to diagnostic groups so they fol
 | `<leader>dg` | Jump to Line (LazyVim's; Python only). Also right-click while stopped |
 | `<leader>de` | Evaluate the name under the cursor or the selection (keywords, operators, literals are skipped, as in the right-click menu) |
 | `<leader>dv` `dG` `dW` `dp` | Focus Variables / Call Stack / Watches / Breakpoints |
+| `<leader>dH` | Show / hide debug details: unreadable `~r0` rows, empty scopes, a channel's runtime fields. Hidden by default; the choice lasts until Neovim restarts |
 | `<leader>dr` | Jump to the tray's REPL (opens the tray if closed); again jumps back. LazyVim's `dap.repl.toggle()` opened a second REPL split |
 
 In the REPL: completion from the adapter while typing (blink menu). Delve
@@ -107,9 +110,11 @@ kept only in memory (no sign, lost on restart); `<leader>db` / right-click is
 ours (grey sign, saved, listed as "disabled" in `<leader>dm`), and those do
 not appear in the Breakpoints panel.
 
-## Variables and Watches rows
+## How values and goroutines read
 
-One line per variable, GoLand-style (`values.lua`, `variables.lua`, `watches.lua`):
+One line per variable, GoLand-style, in Variables, Watches, the Evaluate float
+and mouse hover (`values.lua`, `variables.lua`, `watches.lua`, `evaluate.lua`,
+`hover.lua`):
 
 ```
  ▸ jobs = {chan main.Order} len:3, cap:8
@@ -131,6 +136,29 @@ One line per variable, GoLand-style (`values.lua`, `variables.lua`, `watches.lua
   `data` level is skipped).
 - Other adapters (js-debug, debugpy, netcoredbg) get the same one-line rows;
   their values pass through unchanged apart from the cut.
+- Mouse hover shows the whole value (the tooltip wraps); the Evaluate float is
+  as wide as 90% of the screen and expands like Variables.
+
+Hidden until `<leader>dH` (details nobody reads while debugging; GoLand has a
+"Show unreadable variables" setting for the first):
+
+- rows Delve can't read, e.g. `~r0 = (unreadable could not find loclist …)`,
+  the unnamed return value before the function returns
+- scopes with no variables (Delve sends an empty `Globals (package main)`)
+- a channel's runtime bookkeeping: `elemsize`, `elemtype`, `sendx`, `recvx`,
+  `lock`, `timer`, `bubble`. An expanded channel keeps `qcount` (len),
+  `dataqsiz` (cap), `closed`, `buf`, `recvq`, `sendq`, and a dim line says
+  how many fields are hidden. `p ch.elemtype` in the REPL reads any of them.
+
+Goroutines in Call Stack read `Goroutine 7  main.worker` (GoLand's wording),
+pprof labels after the function. Delve's `*` (selected) and `(Thread N)`
+(was on an OS thread) are dropped: the stopped goroutine is listed first and
+highlighted.
+
+A Go panic (or fatal error) notifies its message, e.g. `panic: assignment to
+entry in nil map`, and the editor stops on your line that panicked instead of
+Go's `runtime/panic.go` (`delve.lua`). The runtime frames are one `t` away in
+Call Stack.
 
 Inline values in the code (nvim-dap-virtual-text, `plugins/ui.lua`) follow
 GoLand too: `name: value` after the end of the line, cleaned the same way and
@@ -186,6 +214,9 @@ pinned; check their rows after `:Lazy update`):
 |---|---|---|---|
 | `stacks.lua` + `plugins/ui.lua` | replaces `dapui.components.threads` | Call Stack shows goroutines, click/za collapses | delete the `package.loaded[...]` line in `plugins/ui.lua` |
 | `variables.lua` + `plugins/ui.lua` | replaces `dapui.components.variables` (based on upstream at the pinned commit) | Variables shows `name = {type} value` rows; expand a struct and a pointer; `e` edits; `w` adds a watch; the e2e scenario `go/panel-rows` | delete the `dapui.components.variables` line in `plugins/ui.lua` |
+| `scopes.lua` + `plugins/ui.lua` | replaces `dapui.components.scopes` (based on upstream at the pinned commit) | Variables shows `Locals:` and its rows; a click on the header folds it; `go/panel-details` | delete the `dapui.components.scopes` line in `plugins/ui.lua` (empty scope headers come back) |
+| `evaluate.lua` + `plugins/ui.lua` | replaces `dapui.components.hover` (the Evaluate float behind `dapui.eval`) | `<leader>de` on a struct shows `name = {type} …`, `<CR>` expands, `e` edits; `go/panel-details` | delete the `dapui.components.hover` line in `plugins/ui.lua` |
+| `delve.lua` (panic stop) | nvim-dap `session:_frame_set` (internal; dap-ui uses it to open a frame from Call Stack) | debug the e2e fixture with argument `panic`: the editor stops on `main.go:58` and the message is notified; `go/panic-exception-stop` | delete the two `debugging_panic` listeners in `plugins/core.lua` (stops in runtime/panic.go again, no message) |
 | `watches.lua` + `plugins/ui.lua` | replaces `dapui.components.watches` (based on upstream at the pinned commit) | add a watch (`<leader>dW`, `i`), expand, edit (`e`), remove (`d`); `go/panel-rows` | delete the `dapui.components.watches` line in `plugins/ui.lua` |
 | `controls.lua` | replaces `dapui.controls.controls` | bar shows 6 buttons; after exit shows Run Again + exit code; after Close -> Run Again the first stop shows Continue (not Pause) | remove `require("dapui.controls").controls = M.render` |
 | `plugins/core.lua` | nvim-dap `session.dirty`, `session:update_threads` | `dlv config hideSystemGoroutines false` updates Call Stack at once | delete the two `debugging_threads` listeners |
