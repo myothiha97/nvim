@@ -57,7 +57,9 @@ Run to Cursor is `<leader>dC` (right-click menu in phase 2).
 ## Breakpoint signs
 
 JetBrains-style, one shape, colour carries the meaning (icons in `plugins/core.lua`, the
-disabled one in `breakpoints.lua`; colours link to diagnostic groups so they follow the theme):
+disabled one in `breakpoints.lua`; colours link to diagnostic groups so they follow the theme).
+The breakpoint dot and the disabled ring are sized like JetBrains' (about 0.6 of the line
+height); the other signs keep the smaller dot:
 
 | Sign | Meaning |
 |---|---|
