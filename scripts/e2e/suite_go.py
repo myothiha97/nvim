@@ -512,6 +512,198 @@ def _(c):
     bad, _ = errors_in_messages(n)
     c.check(not bad, "no Lua errors", "\n".join(bad))
 
+# ------------------------------------------- display correctness (faithfulness)
+RAW_LUA = """
+local expand = ...
+_G.E2E_RAW = nil
+local s = require('dap').session()
+local V = require('debugging.values')
+local out, pending = { locals = {}, children = {} }, 0
+local function plain(v) return { name = v.name, type = v.type or '', value = v.value or '', ref = v.variablesReference } end
+local function done() pending = pending - 1 if pending == 0 then _G.E2E_RAW = out end end
+local function vars(ref, cb)
+  pending = pending + 1
+  s:request('variables', { variablesReference = ref }, function(_, body) cb(body and body.variables or {}) done() end)
+end
+local function children_of(var, cb) -- the level the panel opens on (values.unwrap)
+  vars(var.variablesReference, function(list)
+    local inner = V.unwrap(var.type, list)
+    if inner then children_of(inner, cb) else cb(list) end
+  end)
+end
+pending = pending + 1
+s:request('scopes', { frameId = s.current_frame.id }, function(_, body)
+  for _, sc in ipairs(body and body.scopes or {}) do
+    if sc.name:match('^Locals') then
+      vars(sc.variablesReference, function(list)
+        for _, v in ipairs(list) do
+          table.insert(out.locals, plain(v))
+          if vim.tbl_contains(expand, v.name) and v.variablesReference > 0 then
+            children_of(v, function(kids) out.children[v.name] = vim.tbl_map(plain, kids) end)
+          end
+        end
+      end)
+    end
+  end
+  done()
+end)
+"""
+
+CHAN_INTERNALS = {"elemsize", "elemtype", "sendx", "recvx", "lock", "timer", "bubble"}
+
+
+def raw_vars(n, expand=()):
+    n.lua(RAW_LUA, list(expand))
+    n.wait("return _G.E2E_RAW ~= nil", 10, "raw DAP variables")
+    return n.lua("return _G.E2E_RAW")
+
+
+def _type_label(t):
+    m = re.match(r"^([\w./]+)\((\*?[\w./\[\]{}]+)\)$", t)
+    return f"{m.group(1)} | {m.group(2)}" if m else t
+
+
+def _is_detail(parent_type, v):
+    return v["value"].startswith("(unreadable") or (
+        bool(re.match(r"^(chan[ <]|<-chan )", parent_type or "")) and v["name"] in CHAN_INTERNALS)
+
+
+def row_problems(line, v):
+    """Every piece of a row must come from the adapter's data: nothing invented, nothing contradicted."""
+    key = f" {v['name']} = "
+    rest = line.split(key, 1)[1]
+    t, raw = v["type"], v["value"]
+    if t:
+        full = _type_label(t)
+        conc = full.split(" | ")[-1]
+        for cand in (full, conc):
+            if rest.startswith("{" + cand + "} ") or rest == "{" + cand + "}":
+                rest = rest[len(cand) + 3:]
+                break
+        else:
+            i = rest.find("…} ")
+            if i > 0 and (full.startswith(rest[1:i]) or conc.startswith(rest[1:i])):
+                rest = rest[i + 3:]
+            else:
+                return [f"{v['name']}: type label {rest[:40]!r} is not {t!r}"]
+    val = rest.strip()
+    norm = re.sub(r"\s+", " ", raw).replace(", ]", "]")
+    if val in ("{…}", "[…]"):
+        return [] if v["ref"] > 0 else [f"{v['name']}: {val} on a value with no children"]
+    m = re.match(r"^(?:\(loaded \d+/\d+\) )?len:(\d+), cap:(\d+)(?: (.*))?$", val)
+    if m:
+        a, b, elems = m.groups()
+        probs = []
+        if f"len: {a}, cap: {b}" not in raw and not re.search(rf"\b{a}/{b}$", raw):
+            probs.append(f"{v['name']}: len:{a}, cap:{b} not in {raw!r}")
+        if elems and elems.rstrip("…") not in norm:
+            probs.append(f"{v['name']}: elements {elems!r} not in {raw!r}")
+        return probs
+    body = val[:-1] if val.endswith("…") else val
+    return [] if body in norm else [f"{v['name']}: {val!r} is not in the adapter's value {raw!r}"]
+
+
+def check_faithful(c, n, raw, label):
+    """Locals rows vs raw DAP data: each shown row is faithful; every non-detail variable is shown."""
+    lines = scopes(n).splitlines()
+    probs, missing = [], []
+    for v in raw["locals"]:
+        hits = [l for l in lines if f" {v['name']} = " in l]
+        if _is_detail(None, v):
+            continue
+        if not hits:
+            missing.append(v["name"])
+            continue
+        top = min(hits, key=lambda l: len(l) - len(l.lstrip()))
+        probs += row_problems(top, v)
+        kids = (raw.get("children") or {}).get(v["name"])
+        if kids:
+            i = lines.index(top)
+            ind = len(top) - len(top.lstrip())
+            block = []
+            for l in lines[i + 1:]:
+                if l.strip() and len(l) - len(l.lstrip()) <= ind:
+                    break
+                block.append(l)
+            if not any(" = " in l for l in block):
+                kids = []  # not expanded in the panel: nothing to compare
+            for k in kids:
+                khits = [l for l in block if f" {k['name']} = " in l]
+                if _is_detail(v["type"], k):
+                    if khits:
+                        probs.append(f"{v['name']}.{k['name']}: detail shown although hidden")
+                    continue
+                if not khits:
+                    missing.append(f"{v['name']}.{k['name']}")
+                    continue
+                probs += row_problems(khits[0], k)
+    c.check(not probs, f"{label}: every row matches the adapter's data (nothing invented or contradicted)", probs)
+    c.check(not missing, f"{label}: every variable is shown (only hidden details left out)", missing)
+
+
+@test("go/display-correctness")
+def _(c):
+    n = go(c)
+    l1 = n.lua("for i, l in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do if l:find('e2e: fanout%-bp1') then return i end end")
+    l2 = n.lua("for i, l in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do if l:find('e2e: fanout%-bp2') then return i end end")
+    n.keys(f":{l1}<CR><BP>")
+    n.keys(f":{l2}<CR><BP>")
+    n.keys("gg")  # the code below has `os.Args`; keep it off screen so the wait sees the prompt
+    pick_config(n, "Debug (Arguments)")
+    n.wait_screen(r"[Aa]rg", 10, "args prompt")
+    n.keys("fanout<CR>")
+    s = wait_stopped(n, line=l1, timeout=40)
+    time.sleep(0.8)
+    # --- ground truth at bp1: what the program must hold
+    v = scopes(n)
+    c.check("ch = {chan int} len:0, cap:5" in v, "drained buffered channel: `ch = {chan int} len:0, cap:5`", v)
+    c.check(re.search(r"results = \{\[\]string\} len:3, cap:3", v), "`results = {[]string} len:3, cap:3`", v)
+    c.check("wg = {sync.WaitGroup}" in v and "start = {chan struct {}} len:0, cap:0" in v, "wg and start rows", v)
+    n.lua("_G.E2E_EV = nil require('dap').session():evaluate({ expression = 'wg.state.v', context = 'watch' }, function(err, r) _G.E2E_EV = r and r.result or tostring(err) end)")
+    n.wait("return _G.E2E_EV ~= nil", 10, "evaluate wg")
+    raw_state = n.lua("return _G.E2E_EV")
+    m = re.match(r"(\d+)", raw_state or "")
+    c.check(m and int(m.group(1)) >> 32 == 3, "WaitGroup counter is 3 (three workers not done)", raw_state)
+    stacks = panel_text(n, "dapui_stacks")
+    rows = [l.strip() for l in stacks.splitlines() if "Goroutine " in l]
+    c.check(rows and re.search(r"Goroutine 1  main\.demoFanout$", rows[0]) and len(rows) == 4,
+            "Call Stack: Goroutine 1 main.demoFanout + the 3 workers", stacks)
+    c.check(f"main.demoFanout main.go:{l1}" in stacks and "main.main main.go:61" in stacks, "frames: demoFanout at bp1, called from main.go:61", stacks)
+    vt = n.lua("""local ns = vim.api.nvim_get_namespaces()['nvim-dap-virtual-text'] local out = {}
+      for _, m in ipairs(vim.api.nvim_buf_get_extmarks(0, ns or 0, 0, -1, { details = true })) do
+        local t = '' for _, ch in ipairs(m[4].virt_text or {}) do t = t .. ch[1] end out[#out + 1] = t end
+      return table.concat(out, ' | ')""")
+    c.check('results: len: 3, cap: 3, ["","",""]' in vt, 'inline `results` shows three empty strings', vt)
+    panel_cursor(n, "dapui_scopes", " ch = ")
+    n.keys("<CR>")
+    time.sleep(0.8)
+    v = scopes(n)
+    c.check(re.search(r"qcount = \{uint\} 0\b", v) and re.search(r"dataqsiz = \{uint\} 5\b", v) and re.search(r"closed = \{uint32\} 1\b", v),
+            "expanded ch: qcount 0, dataqsiz 5, closed 1", v)
+    check_faithful(c, n, raw_vars(n, ["ch", "results", "wg"]), "bp1")
+    # --- after Continue: values must update, and the change must be flagged
+    n.keys("<leader>dc")
+    wait_stopped(n, line=l2, timeout=20)
+    time.sleep(1)
+    panel_cursor(n, "dapui_scopes", " results = ")
+    n.keys("<CR>")
+    time.sleep(0.8)
+    v = scopes(n)
+    done = all(f'[{i}] = {{string}} "worker-{i} done"' in v for i in range(3))
+    c.check(done, "after Continue: results[0..2] = \"worker-N done\"", v)
+    hl = n.lua("""for _, b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype == 'dapui_scopes' then
+        local ns = require('dapui.render.canvas').namespace
+        for i, l in ipairs(vim.api.nvim_buf_get_lines(b, 0, -1, false)) do if l:find(' results = ', 1, true) then
+          for _, m in ipairs(vim.api.nvim_buf_get_extmarks(b, ns, { i - 1, 0 }, { i - 1, -1 }, { details = true })) do
+            if m[4].hl_group == 'DapUIModifiedValue' then return true end end end end end end return false""")
+    c.check(hl, "the changed `results` row is highlighted as modified", hl)
+    c.shot("after_continue")
+    check_faithful(c, n, raw_vars(n, ["ch", "results", "wg"]), "bp2")
+    n.keys("<leader>dt")
+    wait_no_session(n)
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors", "\n".join(bad))
+
 @test("go/goroutines-callstack")
 def _(c):
     n = go(c)

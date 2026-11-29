@@ -57,5 +57,36 @@ func main() {
 		var m map[string]int
 		m["x"] = 1
 	}
+	if len(os.Args) > 1 && os.Args[1] == "fanout" {
+		demoFanout()
+	}
 	fmt.Println("done")
+}
+
+// Same shape as a channels + WaitGroup demo (go/display-correctness). The workers
+// wait on `start` rather than sleeping, so the state at bp1 is exact: channel
+// drained, wg counter 3, results all "".
+func demoFanout() {
+	ch := make(chan int, 5)
+	for i := 0; i < 5; i++ {
+		ch <- i * i
+	}
+	close(ch)
+	for v := range ch {
+		fmt.Printf("  received: %d\n", v)
+	}
+	var wg sync.WaitGroup
+	results := make([]string, 3)
+	start := make(chan struct{})
+	for i := 0; i < 3; i++ {
+		wg.Add(1)
+		go func(id int) {
+			defer wg.Done()
+			<-start
+			results[id] = fmt.Sprintf("worker-%d done", id)
+		}(i)
+	}
+	close(start) // e2e: fanout-bp1
+	wg.Wait()
+	fmt.Println("fan-out results:", results) // e2e: fanout-bp2
 }

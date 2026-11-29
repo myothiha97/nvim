@@ -103,8 +103,14 @@ function M.new(client, send_ready, opts)
   local prompt_func
   ---@type string | nil
   local prompt_fill
+  -- Changed-value highlight (DapUIModifiedValue): a row is "changed" when
+  -- its value differs from the one shown at the PREVIOUS stop, and stays so
+  -- until the next stop (dap-ui's stop counter, as its Watches do), like
+  -- GoLand. Upstream compared with the previous render, so any re-render in
+  -- between (expanding a row, <leader>dH) cleared it before it was seen.
+  local stop = client.lib.step_number()
   ---@type table<string, string>
-  local rendered_vars = {}
+  local prev_vars, cur_vars = {}, {}
 
   local function reference_prefix(path, variable)
     if variable.variablesReference == 0 then
@@ -114,7 +120,12 @@ function M.new(client, send_ready, opts)
   end
 
   local function path_changed(path, value)
-    return rendered_vars[path] and rendered_vars[path] ~= value
+    local now = client.lib.step_number()
+    if now ~= stop then
+      stop, prev_vars, cur_vars = now, cur_vars, {}
+    end
+    cur_vars[path] = value
+    return prev_vars[path] ~= nil and prev_vars[path] ~= value
   end
 
   local function fetch(ref)
@@ -183,7 +194,6 @@ function M.new(client, send_ready, opts)
       local text, cut = values.value_text(variable.type, variable.value, width - used, expandable)
 
       local var_group = path_changed(var_path, variable.value) and "DapUIModifiedValue" or "DapUIValue"
-      rendered_vars[var_path] = variable.value
 
       if expandable then
         canvas:add_mapping("expand", function()
