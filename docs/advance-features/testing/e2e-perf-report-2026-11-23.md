@@ -50,6 +50,12 @@ interleaved runs and significance tests.
 > measurements; semantic tokens add per-redraw work, so price them with `compare.py` if typing
 > or scrolling feels heavier after that change. The trial merge of this PR into `main`
 > (`99a7aa1`) was clean, and the large-file UI suite passed 36/37 on it (the 1 = `[known F24]`).
+>
+> **Note added 2026-11-29:** this sandbox is x86_64, so it **cannot show arm64-only problems**.
+> On your Mac, LuaJIT ran out of nearby code memory and flushed all compiled Lua (419 times in
+> 20 s, keys up to 527 ms), which `main` fixed on 2026-11-27 (`ab065ee`, `jit.opt.start` in
+> `init.lua`). That lag was real on the Mac and invisible here. Re-checked against `main` at
+> `d404d6f`: merge still clean, UI suite 36/37 on the merge (the 1 = `[known F24]`).
 
 ## 1a. Still as snappy as 4–5 months ago?
 
