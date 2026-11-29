@@ -140,6 +140,13 @@ and mouse hover (`values.lua`, `variables.lua`, `watches.lua`, `evaluate.lua`,
   their values pass through unchanged apart from the cut.
 - Mouse hover shows the whole value (the tooltip wraps); the Evaluate float is
   as wide as 90% of the screen and expands like Variables.
+- A value that changed since the previous stop is highlighted until the next
+  stop (GoLand), also after you expand a row in between.
+
+Checked against Delve's own data by the e2e scenario `go/display-correctness`:
+every row's type and value must come from what Delve sent (nothing invented,
+nothing contradicted), and every variable must be shown except the hidden
+details below. It fails, for example, if a channel's len and cap are swapped.
 
 Hidden until `<leader>dH` (details nobody reads while debugging; GoLand has a
 "Show unreadable variables" setting for the first):
