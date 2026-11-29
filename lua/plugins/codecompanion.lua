@@ -787,7 +787,7 @@ return {
       -- changes on a plugin bump this silently does nothing (pcall); re-check both.
       local function refold_context(bufnr)
         local winnr = vim.fn.bufwinid(bufnr)
-        if winnr == -1 then
+        if winnr == -1 or not require("codecompanion.config").display.chat.fold_context then
           return
         end
         local header = require("codecompanion.interactions.chat.context").HEADER
@@ -801,12 +801,14 @@ return {
               last = last + 1
             end
             -- A single item is left unfolded, as CodeCompanion does.
-            local is_open = vim.api.nvim_win_call(winnr, function()
-              return vim.fn.foldclosed(row) == -1
+            vim.api.nvim_win_call(winnr, function()
+              if last - row >= 2 and vim.fn.foldclosed(row) == -1 then
+                -- Folding moves the cursor; restore the view so the panel does not jump.
+                local view = vim.fn.winsaveview()
+                folds:create_context_fold(bufnr, row - 1, last - 1, header)
+                vim.fn.winrestview(view)
+              end
             end)
-            if last - row >= 2 and is_open then
-              folds:create_context_fold(bufnr, row - 1, last - 1, header)
-            end
             row = last
           end
           row = row + 1
