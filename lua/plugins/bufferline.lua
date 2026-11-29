@@ -24,6 +24,13 @@ return {
   {
     "akinsho/bufferline.nvim",
     enabled = ENABLED,
+    -- Bare `nvim` (dashboard): load on the first file, not VeryLazy. Its setup()
+    -- forces `showtabline = 2` after the dashboard hid the tab bar and centred
+    -- itself, so the dashboard jumped down a row. Files/dirs keep VeryLazy.
+    -- A function: lazy.nvim merges list keys across fragments.
+    event = function()
+      return vim.fn.argc(-1) == 0 and { "LazyFile" } or { "VeryLazy" }
+    end,
     -- Close-to-a-side keys follow vim's h/l directions: <leader>bh closes the
     -- buffers to the left, <leader>bl the ones to the right. LazyVim puts
     -- "left" on <leader>bl and "right" on <leader>br, so both are replaced.
