@@ -101,6 +101,20 @@ return {
           sql = { inherit_defaults = true, "sql_keywords", "dadbod" },
           mysql = { inherit_defaults = true, "dadbod" },
           plsql = { inherit_defaults = true, "dadbod" },
+          -- CodeCompanion chat (`codecompanion`), its input split
+          -- (`codecompanion_chat_input`) and the inline prompt float
+          -- (`codecompanion_input`): prose for the AI, so no lsp/path/snippet/
+          -- buffer-word popups while typing. The EMPTY list is what does it: any
+          -- per_filetype entry replaces `default` (blink sources/lib/init.lua),
+          -- while CodeCompanion's own source (`/` `#` `@` completion) is injected
+          -- through blink.add_filetype_source() and is still appended.
+          -- Do NOT write `{ "codecompanion" }` here instead: blink asserts on an
+          -- unregistered provider id, so it would error if CodeCompanion's blink
+          -- setup ever failed. Without this entry, add_filetype_source() acts like
+          -- `inherit_defaults = true` and every default source shows (the bug).
+          codecompanion = {},
+          codecompanion_chat_input = {},
+          codecompanion_input = {},
         },
         transform_items = function(_, items)
           return items
