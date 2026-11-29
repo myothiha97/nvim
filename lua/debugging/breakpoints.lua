@@ -96,7 +96,10 @@ local function place_disabled(buf, line, bp)
     -- A hollow dot (JetBrains' disabled breakpoint) beside the filled breakpoint
     -- dot (plugins/core.lua), greyed with the built-in Comment group, which every
     -- colorscheme defines (a custom group would be wiped by :colorscheme).
-    vim.fn.sign_define(SIGN, { text = "\u{f4c3} ", texthl = "Comment" })
+    -- Font Awesome `genderless`, a plain ring at 0.63 of the line height, sized
+    -- with the 0.59 breakpoint dot; its stroke is 0.18 of the diameter, like the
+    -- old Octicons ring (0.19), so only the size changed (Myo, 2026-11-29).
+    vim.fn.sign_define(SIGN, { text = "\u{f22d} ", texthl = "Comment" })
   end
   local id = vim.fn.sign_place(0, GROUP, SIGN, buf, { lnum = line, priority = 21 })
   disabled[buf] = disabled[buf] or {}

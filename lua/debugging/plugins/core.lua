@@ -38,12 +38,17 @@ return {
   -- so they follow the theme. Small dots (Octicons dot-fill / dot, ~half a cell, like VS Code's
   -- gutter dot): Font Awesome's circle filled the whole cell and looked heavy. The conditional
   -- one is the text fisheye ◉ at the same size (no small "dot with ?" glyph exists).
+  -- Breakpoint dot sized like JetBrains' (~0.6 of the line height; Myo, 2026-11-29): the
+  -- Octicons dot (0.50) read too small in Ghostty, Material `circle` (0.84) and Font
+  -- Awesome's (0.92) too heavy. Material `record` is the only plain filled dot in between
+  -- (0.59; all 10,617 Nerd Font glyphs scanned). Its disabled twin is in breakpoints.lua.
+  -- The log point keeps the smaller dot (Myo: "other icons are ok").
   {
     "LazyVim/LazyVim",
     opts = {
       icons = {
         dap = {
-          Breakpoint = { "\u{f444} ", "DiagnosticError" },
+          Breakpoint = { "\u{f044a} ", "DiagnosticError" },
           BreakpointCondition = { "\u{25c9} ", "DiagnosticError" },
           LogPoint = { "\u{f444} ", "DiagnosticWarn" },
           BreakpointRejected = { "\u{f4c3} ", "DiagnosticError" },
