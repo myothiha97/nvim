@@ -1061,23 +1061,32 @@ return {
             if not ok then
               return
             end
-            -- Returns ONE table { content, id, filename }; since v20 add_context
-            -- takes (data, opts) with source/id inside opts. Both changed
-            -- silently before, so re-check this block on every plugin bump.
+            -- Returns ONE table { content, id, filename }. It changed silently
+            -- before, so re-check this block on every plugin bump.
             local got, buffer = pcall(helpers.format_buffer_for_llm, origin, path, {
               message = "Here is the content from a file (including line numbers)",
             })
             if not got or type(buffer) ~= "table" or not buffer.id then
               return
             end
+            -- Same two calls as CodeCompanion's own `#buffer`
+            -- (shared/editor_context/buffer.lua). The message MUST carry
+            -- `context.path`: ACP adapters (claude_code, codex) send a buffer as
+            -- "Sharing the following file as context: <path>" and silently DROP a
+            -- buffer message without a path (adapters/acp/helpers.lua). Do NOT go
+            -- back to `chat:add_context`: it stores only the id, so the file was
+            -- listed under Context but never reached Claude (found 2026-11-30).
+            -- WARN: SILENT FAILURE if a plugin bump renames these fields.
             pcall(function()
-              chat:add_context({ content = buffer.content }, {
-                source = "buffer",
-                id = buffer.id,
-                bufnr = origin,
-                path = path,
-                visible = false,
-              })
+              chat:add_message(
+                { role = require("codecompanion.config").constants.USER_ROLE, content = buffer.content },
+                {
+                  _meta = { source = "editor_context", tag = "buffer" },
+                  context = { id = buffer.id, path = path },
+                  visible = false,
+                }
+              )
+              chat.context:add({ source = "buffer", id = buffer.id, bufnr = origin, path = path })
             end)
           end)
         end,
