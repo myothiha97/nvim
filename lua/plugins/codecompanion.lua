@@ -782,7 +782,7 @@ return {
       -- that runs in a throwaway window, so the fold is lost and the block shows
       -- expanded when the panel opens again. Runs when the panel opens: one pass
       -- over the chat lines, nothing per keystroke or per streamed chunk.
-      -- WARNING: plugin internals (CodeCompanion v20.2): `Folds:create_context_fold`
+      -- WARN: SILENT FAILURE. Plugin internals (CodeCompanion v20.2): `Folds:create_context_fold`
       -- and the context block layout (header line, then `> ` item lines). If either
       -- changes on a plugin bump this silently does nothing (pcall); re-check both.
       local function refold_context(bufnr)
@@ -801,8 +801,11 @@ return {
               last = last + 1
             end
             -- A single item is left unfolded, as CodeCompanion does.
+            -- `foldlevel == 0` means NO fold here, so only a lost fold is
+            -- re-created. Not `foldclosed == -1`: that is also true for a block
+            -- you opened with `za`, which would collapse again on every reopen.
             vim.api.nvim_win_call(winnr, function()
-              if last - row >= 2 and vim.fn.foldclosed(row) == -1 then
+              if last - row >= 2 and vim.fn.foldlevel(row) == 0 then
                 -- Folding moves the cursor; restore the view so the panel does not jump.
                 local view = vim.fn.winsaveview()
                 folds:create_context_fold(bufnr, row - 1, last - 1, header)
