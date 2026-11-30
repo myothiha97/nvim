@@ -261,6 +261,10 @@ return {
             opts = {
               number = false,
               relativenumber = false,
+              -- A one-line fold (a single tool call, "  1 tool call") only shows
+              -- closed with foldminlines = 0; the default 1 keeps a fold open
+              -- unless it covers two or more screen lines. Chat window only.
+              foldminlines = 0,
             },
           },
         },
@@ -800,12 +804,13 @@ return {
             while lines[last + 1] and lines[last + 1]:sub(1, 2) == "> " do
               last = last + 1
             end
-            -- A single item is left unfolded, as CodeCompanion does.
+            -- A single item folds too, as CodeCompanion does (prompt/buffer.lua
+            -- fold_context folds the header through the last item).
             -- `foldlevel == 0` means NO fold here, so only a lost fold is
             -- re-created. Not `foldclosed == -1`: that is also true for a block
             -- you opened with `za`, which would collapse again on every reopen.
             vim.api.nvim_win_call(winnr, function()
-              if last - row >= 2 and vim.fn.foldlevel(row) == 0 then
+              if last > row and vim.fn.foldlevel(row) == 0 then
                 -- Folding moves the cursor; restore the view so the panel does not jump.
                 local view = vim.fn.winsaveview()
                 folds:create_context_fold(bufnr, row - 1, last - 1, header)
