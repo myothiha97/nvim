@@ -834,9 +834,11 @@ return {
         end,
       })
 
-      -- Fold each run of 2+ consecutive tool-call lines ("Read ...", "Execute ...")
+      -- Fold each run of consecutive tool-call lines ("Read ...", "Execute ...")
       -- into one closed line, "  7 tool calls", once a reply finishes (Myo,
-      -- 2026-11-22). `za` opens a run; `K` on a line still shows its details.
+      -- 2026-11-22). A single call folds too, as "  1 tool call" (2026-11-30):
+      -- same height, but a short label instead of a long, wrapping command.
+      -- `za` opens a run; `K` on a line still shows its details.
       -- Runs while the reply streams stay open, so progress stays visible.
       -- Cost: one extmark query + a few `:fold` per reply, nothing per keystroke.
       --
@@ -861,17 +863,14 @@ return {
 
         local folds = require("codecompanion.interactions.chat.ui.folds")
         local function fold(first, last, count)
-          if
-            count < 2
-            or vim.api.nvim_win_call(winnr, function()
-                return vim.fn.foldlevel(first + 1)
-              end)
-              > 0
-          then
-            return -- single call, or already folded on an earlier reply
+          if vim.api.nvim_win_call(winnr, function()
+            return vim.fn.foldlevel(first + 1)
+          end) > 0 then
+            return -- already folded (on an earlier reply, or opened with `za`)
           end
+          local label = count == 1 and "  1 tool call" or ("  " .. count .. " tool calls")
           folds.fold_summaries[bufnr] = folds.fold_summaries[bufnr] or {}
-          folds.fold_summaries[bufnr][first] = { content = "  " .. count .. " tool calls", type = "reasoning" }
+          folds.fold_summaries[bufnr][first] = { content = label, type = "reasoning" }
           vim.api.nvim_win_call(winnr, function()
             vim.cmd(string.format("%d,%dfold", first + 1, last + 1))
           end)
@@ -920,6 +919,97 @@ return {
               end)
               pcall(fold_tool_calls, bufnr)
             end
+          end)
+        end,
+      })
+
+      -- Re-fold "### Reasoning" sections that lost their fold (Myo, 2026-11-30).
+      -- Same cause as Context above: CodeCompanion folds reasoning inside
+      -- nvim_buf_call, so a reply that finishes while the panel is hidden leaves it
+      -- expanded. Only a section with NO fold is folded (`foldlevel == 0`), so one
+      -- opened with `za` stays open. Fenced code is skipped, so a `### Reasoning`
+      -- line inside a code block is not mistaken for a section.
+      -- WARN: SILENT FAILURE. Plugin internals (CodeCompanion v20.2): the
+      -- `### Reasoning` heading, `Folds:recreate` and the `chat_fold` icon label
+      -- (ui/folds.lua `create_reasoning_fold`). If any changes on a plugin bump
+      -- this silently does nothing (pcall); re-check all three.
+      local function refold_reasoning(bufnr)
+        local chat_config = require("codecompanion.config").display.chat
+        local winnr = vim.fn.bufwinid(bufnr)
+        if winnr == -1 or not (chat_config.fold_reasoning and chat_config.show_reasoning) then
+          return
+        end
+        local folds = require("codecompanion.interactions.chat.ui.folds")
+        local label = "  " .. chat_config.icons.chat_fold .. " ..."
+        local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+        local heading -- 1-based row of the open `### Reasoning` heading
+
+        -- Folds the section body: the line after the heading to `last` (1-based),
+        -- trailing blank lines dropped. Two lines or more, as CodeCompanion does.
+        local function close(last)
+          if not heading then
+            return
+          end
+          while last > heading and vim.trim(lines[last]) == "" do
+            last = last - 1
+          end
+          local first = heading + 1
+          heading = nil
+          if last <= first then
+            return
+          end
+          vim.api.nvim_win_call(winnr, function()
+            if vim.fn.foldlevel(first) == 0 then
+              -- Folding moves the cursor; restore the view so the panel does not jump.
+              local view = vim.fn.winsaveview()
+              folds:recreate(bufnr, first - 1, last - 1, { type = "reasoning", content = label })
+              vim.fn.winrestview(view)
+            end
+          end)
+        end
+
+        local in_fence = false
+        for row, line in ipairs(lines) do
+          if line:sub(1, 3) == "```" then
+            in_fence = not in_fence
+          elseif not in_fence and line:match("^#%#?%#?%s") then
+            -- Any level 1-3 heading ends the open section (markdown sections).
+            close(row - 1)
+            if line:match("^###%s+Reasoning%s*$") then
+              heading = row
+            end
+          end
+        end
+        close(#lines)
+      end
+
+      -- When the chat panel opens, fold whatever lost its fold while the panel was
+      -- hidden: reasoning sections, and tool-call runs (fold_tool_calls needs a
+      -- visible window, so a reply that finished while hidden never got them).
+      -- Context blocks are handled by the ChatOpened autocmd above. Skipped while a
+      -- reply is still streaming, so the live reply stays readable; ChatDone and
+      -- CodeCompanion fold it when it finishes. One pass per panel open, nothing
+      -- per keystroke or per streamed chunk.
+      vim.api.nvim_create_autocmd("User", {
+        group = group,
+        pattern = "CodeCompanionChatOpened",
+        callback = function(args)
+          local bufnr = args.data and args.data.bufnr
+          if type(bufnr) ~= "number" then
+            return
+          end
+          vim.schedule(function()
+            if not vim.api.nvim_buf_is_valid(bufnr) then
+              return
+            end
+            local ok, chat = pcall(function()
+              return require("codecompanion.interactions.chat").buf_get_chat(bufnr)
+            end)
+            if ok and chat and chat.current_request then
+              return
+            end
+            pcall(refold_reasoning, bufnr)
+            pcall(fold_tool_calls, bufnr)
           end)
         end,
       })
