@@ -1140,9 +1140,18 @@ return {
       -- copy a path string (for Claude Code) that CodeCompanion cannot read.
       {
         "<leader>ae",
+        "V:CodeCompanionChat Add<cr>",
+        mode = "n",
+        desc = "CodeCompanion: Add line to chat",
+      },
+      -- Normal mode needs the `V:` above: Add reads only a visual selection or a
+      -- `'<,'>` range (utils/context.lua get), so a bare `<cmd>` added an empty
+      -- code block. In visual mode the live selection is read directly.
+      {
+        "<leader>ae",
         "<cmd>CodeCompanionChat Add<cr>",
-        mode = { "n", "x" },
-        desc = "CodeCompanion: Add line/selection to chat",
+        mode = "x",
+        desc = "CodeCompanion: Add selection to chat",
       },
       -- Reset the active chat's tool approvals -- undoes an accidental `c4`
       -- (Always Accept) so the diff confirmation prompt comes back. Approvals are
