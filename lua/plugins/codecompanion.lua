@@ -786,6 +786,7 @@ return {
       -- that runs in a throwaway window, so the fold is lost and the block shows
       -- expanded when the panel opens again. Runs when the panel opens: one pass
       -- over the chat lines, nothing per keystroke or per streamed chunk.
+      -- Synchronous, not vim.schedule: see the reasoning/tool-call repair below.
       -- WARN: SILENT FAILURE. Plugin internals (CodeCompanion v20.2): `Folds:create_context_fold`
       -- and the context block layout (header line, then `> ` item lines). If either
       -- changes on a plugin bump this silently does nothing (pcall); re-check both.
@@ -798,8 +799,20 @@ return {
         local folds = require("codecompanion.interactions.chat.ui.folds")
         local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
         local row = 1
+        local in_fence = false
         while row <= #lines do
-          if lines[row] == header then
+          if lines[row]:sub(1, 3) == "```" then
+            in_fence = not in_fence
+          end
+          -- CodeCompanion writes the block right under a turn header and a blank
+          -- line ("## Me", "", "> Context:"). Without that check a reply quoting
+          -- "> Context:" (in a blockquote or a code block) got folded too.
+          if
+            not in_fence
+            and lines[row] == header
+            and lines[row - 1] == ""
+            and (lines[row - 2] or ""):match("^## ")
+          then
             local last = row
             while lines[last + 1] and lines[last + 1]:sub(1, 2) == "> " do
               last = last + 1
@@ -831,11 +844,9 @@ return {
           if type(bufnr) ~= "number" then
             return
           end
-          vim.schedule(function()
-            if vim.api.nvim_buf_is_valid(bufnr) then
-              pcall(refold_context, bufnr)
-            end
-          end)
+          if vim.api.nvim_buf_is_valid(bufnr) then
+            pcall(refold_context, bufnr)
+          end
         end,
       })
 
@@ -935,7 +946,7 @@ return {
       -- opened with `za` stays open. Fenced code is skipped, so a `### Reasoning`
       -- line inside a code block is not mistaken for a section.
       -- WARN: SILENT FAILURE. Plugin internals (CodeCompanion v20.2): the
-      -- `### Reasoning` heading, `Folds:recreate` and the `chat_fold` icon label
+      -- `### Reasoning` / `### Response` headings, `Folds:recreate` and the `chat_fold` icon label
       -- (ui/folds.lua `create_reasoning_fold`). If any changes on a plugin bump
       -- this silently does nothing (pcall); re-check all three.
       local function refold_reasoning(bufnr)
@@ -951,8 +962,13 @@ return {
 
         -- Folds the section body: the line after the heading to `last` (1-based),
         -- trailing blank lines dropped. Two lines or more, as CodeCompanion does.
-        local function close(last)
-          if not heading then
+        -- Only a section closed by `### Response` is real reasoning: CodeCompanion
+        -- writes that heading when it leaves a reasoning block, which is also
+        -- when it folds (ui/builder.lua SEPARATORS). A `### Reasoning` heading in
+        -- the ANSWER is followed by some other heading, and stays unfolded.
+        local function close(last, is_response)
+          if not heading or not is_response then
+            heading = nil
             return
           end
           while last > heading and vim.trim(lines[last]) == "" do
@@ -979,13 +995,13 @@ return {
             in_fence = not in_fence
           elseif not in_fence and line:match("^#%#?%#?%s") then
             -- Any level 1-3 heading ends the open section (markdown sections).
-            close(row - 1)
+            close(row - 1, line:match("^###%s+Response%s*$") ~= nil)
             if line:match("^###%s+Reasoning%s*$") then
               heading = row
             end
           end
         end
-        close(#lines)
+        -- A section still open at the end has no `### Response`: not folded.
       end
 
       -- When the chat panel opens, fold whatever lost its fold while the panel was
@@ -995,6 +1011,10 @@ return {
       -- reply is still streaming, so the live reply stays readable; ChatDone and
       -- CodeCompanion fold it when it finishes. One pass per panel open, nothing
       -- per keystroke or per streamed chunk.
+      -- Synchronous on purpose, like the Context repair above: ChatOpened fires
+      -- after the window exists and before the next redraw, so the panel never
+      -- shows a frame with the sections expanded. With vim.schedule, 1-2 frames
+      -- (~7 ms) showed them open before they folded (E2E, 4/4 runs, 2026-11-30).
       vim.api.nvim_create_autocmd("User", {
         group = group,
         pattern = "CodeCompanionChatOpened",
@@ -1003,18 +1023,35 @@ return {
           if type(bufnr) ~= "number" then
             return
           end
+          if not vim.api.nvim_buf_is_valid(bufnr) then
+            return
+          end
+          local ok, chat = pcall(function()
+            return require("codecompanion.interactions.chat").buf_get_chat(bufnr)
+          end)
+          if ok and chat and chat.current_request then
+            return
+          end
+          pcall(refold_reasoning, bufnr)
+          pcall(fold_tool_calls, bufnr)
+        end,
+      })
+
+      -- Panel reopened WHILE a reply streams: the repair above is skipped, and a
+      -- reasoning fold lost while hidden would stay open after the reply ends
+      -- (the ChatDone handler above only folds tool calls). One pass per reply.
+      vim.api.nvim_create_autocmd("User", {
+        group = group,
+        pattern = "CodeCompanionChatDone",
+        callback = function(args)
+          local bufnr = args.data and args.data.bufnr
+          if type(bufnr) ~= "number" then
+            return
+          end
           vim.schedule(function()
-            if not vim.api.nvim_buf_is_valid(bufnr) then
-              return
+            if vim.api.nvim_buf_is_valid(bufnr) then
+              pcall(refold_reasoning, bufnr)
             end
-            local ok, chat = pcall(function()
-              return require("codecompanion.interactions.chat").buf_get_chat(bufnr)
-            end)
-            if ok and chat and chat.current_request then
-              return
-            end
-            pcall(refold_reasoning, bufnr)
-            pcall(fold_tool_calls, bufnr)
           end)
         end,
       })
@@ -1088,6 +1125,10 @@ return {
               )
               chat.context:add({ source = "buffer", id = buffer.id, bufnr = origin, path = path })
             end)
+            -- The first item starts the Context block, and CodeCompanion folds
+            -- only items added to an existing block (prompt/buffer.lua
+            -- add_context), so a plain chat's 1-item block would stay open.
+            pcall(refold_context, bufnr)
           end)
         end,
       })
