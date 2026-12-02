@@ -208,6 +208,13 @@ return {
     end,
     opts = {
       provider_selector = function(bufnr, filetype, buftype)
+        -- WARN: SILENT FAILURE — ufo must not own grug-far's folds. grug-far folds by
+        -- its own foldexpr (results open at foldlevel 1); ufo switched the window to
+        -- foldmethod=manual, freezing stale folds, so new results came up closed.
+        -- "" = ufo leaves this buffer alone (2026-12-02).
+        if filetype == "grug-far" then
+          return ""
+        end
         if buftype ~= "" then
           return { "indent" }
         end
