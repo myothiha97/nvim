@@ -64,7 +64,7 @@ Preserve that reasoning when editing around it.
 
 ## Completion (blink.cmp)
 
-- Sources: lsp (score 100), snippets (score 100), path, buffer
+- Sources: lsp (score 100), snippets (score 95, hidden right after a `.`), path, buffer
 - Tab/S-Tab unbound (use Enter to accept, Ctrl-n/p to navigate)
 - Ghost text disabled
 - Completions disabled in Avante and prompt buffers

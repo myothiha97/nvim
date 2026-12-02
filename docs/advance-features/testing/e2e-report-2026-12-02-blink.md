@@ -8,9 +8,10 @@
   disappears and only plain `buffer` words with the same spelling are left (the `abc` rows
   in your screenshot). This is not a blink config problem; blink never receives the item.
   TS/TSX typos keep the real LSP item.
-- **B2, snippets outrank real symbols.** After a `.`, an exact snippet prefix wins over the
-  method (`items.fil` -> `fil` snippet first; `<CR>` gives broken code). On an empty
-  line, the `ctx` / `err` snippets tie with the variables and are listed first.
+- **B2, snippets outranked real symbols: fixed on this branch.** After a `.`, an exact
+  snippet prefix won over the method (`items.fil` -> `fil` snippet first; `<CR>` gave
+  broken code), and the `ctx` / `err` snippets tied with the variables and came first.
+  Snippets are now 5 below LSP and hidden right after a `.`.
 - **B3, placeholder text after accepting: fixed on this branch** (your request). Go
   functions now insert `name()` with the cursor inside, and snippets insert empty tabstops.
 
@@ -56,7 +57,8 @@
 | ts/snippets-vs-lsp | 3/3 fail `[known B2]` | `items.fil`, `items.red` |
 | tsx/jsx-and-hooks | 3/3 pass | `{cou`, `{hadnleClick`, `<button onCli` / `onClcik`, `useEf`, `uef` |
 
-Total on branch: 18/27 pass. All 9 failures are the known findings, the same 3/3.
+Total on branch before B2: 18/27 pass (all 9 failures the known findings, 3/3 the same).
+After B2: 24/27, only `go/typos` (B1) fails.
 No flaky checks.
 
 ### Measured lists (top items, `label[source/kind]score`)
@@ -119,11 +121,30 @@ TS  fil        -> .filter(() => {      (was: array.filter((item) => {)
 | # | Finding | Cause | Suggested fix | Effort |
 |---|---|---|---|---|
 | B1 | Go: a swapped/wrong letter removes the real symbol; only `buffer` words remain | gopls filters server-side (`format.go`: `matchScore <= 0` -> dropped) and marks results incomplete, so blink re-asks each keystroke. No gopls option turns this off. VS Code + gopls behaves the same | (a) Accept it; backspace past the typo. (b) Wrap blink's LSP source to treat gopls results as complete for the current word, so blink filters the earlier list itself (typo-tolerant). Risk: items gopls would only find for a longer prefix (deep completions, unimported packages) don't appear until a new word starts. Needs its own trial | (a) 0 / (b) ~1 h + test |
-| B2 | Snippets beat real symbols: after `.` an exact snippet prefix is first and inserts broken code; `ctx`/`err` snippets tie with the variables and come first | snippets `score_offset = 100` (same as LSP), the `exact` sort, and no trigger-character check in blink's snippets source | Snippets `score_offset = 95` and hide them when the word follows a `.` (`should_show_items`). **Trialled here:** all B2 cases fixed (`ctx`/`err` var first, no snippets after `.`, `fmt.pf` -> `fmt.Printf()`); `clg`/`uef` still put the snippet first on an empty line | ~15 min (already measured) |
 
-B2 note: with B3's empty tabstops, `items.fil` + `<CR>` now gives `items..filter(() => {`
-instead of `items.array.filter(...)`. Both are broken code, which makes B2 more
-worth doing.
+
+## Fixed on this branch: B2, snippets below real symbols
+
+- Cause: snippets `score_offset = 100` (same as LSP), the `exact` sort, and no
+  trigger-character check in blink's snippets source.
+- Fix (`lua/plugins/blink-cmp.lua`): snippets `score_offset = 95`, and `should_show_items`
+  hides them when the word follows a `.` (one character read per request).
+- After: `ctx`/`err` list the variable first, snippet second; `fmt.pf` -> `fmt.Printf()`;
+  `items.fil` -> `fill`/`filter` only; `clg`/`uef` on an empty line still put the snippet first.
+- Visibility check (the reason snippets were set to 100: a fully typed prefix once showed
+  no snippet). Every prefix typed in full on an empty line, 94 snippets:
+
+| Setting | Shown | Ranked 1st | Worst rank |
+|---|---|---|---|
+| 100 (before) | 93/94 (`bench` missed once, shown in the other runs) | 93 | 1 |
+| 95 + hidden after `.` (now) | 94/94 | 86 | 3 |
+| blink default (-4) | 94/94 | 87 | 3 |
+
+  The 8 below first are Go snippets named like a real symbol (`ctx`, `err`, `fmt`, `http`,
+  `json`, `main`, `pkg`, `test`): the symbol is first, the snippet right under it. The
+  `exact` sort is why even -4 shows every snippet; the old disappearance most likely
+  predates that sort (history is squashed, so not provable).
+- Suite after B2: 24/27, the 3 failures per run are B1 (`go/typos`, 3/3 the same).
 
 ## Comparison with JetBrains and VS Code
 

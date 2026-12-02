@@ -6,7 +6,7 @@ accepts the selected item. Each case records blink's top 10 (label, source, kind
 score), so a failure shows *why* the list looked the way it did.
 
 Expectations are what JetBrains/VS Code users expect (see the report). Cases tagged
-[known B1]/[known B2] fail on purpose: each is a finding in
+[known B1] fail on purpose: it is a finding in
 docs/advance-features/testing/e2e-report-2026-12-02-blink.md.
 
 Setup: python3 suite_blink.py --setup   (copies fixtures to /tmp/blink-e2e-fx, npm ci)
@@ -167,10 +167,10 @@ def _(c):
 @test("go/snippets-vs-lsp")
 def _(c):
     n = session(c, "blinkgo", "main.go", "gopls")
-    case(c, n, "E2E", "ctx", top=("ctx", "lsp"), tag="[known B2]", shot="ctx")
-    case(c, n, "E2E", "err", top=("err", "lsp"), tag="[known B2]")
-    case(c, n, "E2E", "fmt.pf", top=(None, "lsp"), tag="[known B2]", shot="fmt_pf")
-    case(c, n, "E2E", "fmt.pf", accept="fmt.Printf(", tag="[known B2]")  # snippet gives fmt.fmt.Printf
+    case(c, n, "E2E", "ctx", top=("ctx", "lsp"), shot="ctx")
+    case(c, n, "E2E", "err", top=("err", "lsp"))
+    case(c, n, "E2E", "fmt.pf", top=(None, "lsp"), shot="fmt_pf")
+    case(c, n, "E2E", "fmt.pf", accept="fmt.Printf(")  # snippet gives fmt.fmt.Printf
     case(c, n, "E2E", "fmt.Pri", want="Print", accept="fmt.Print")  # control: clean member prefix
 
 
@@ -234,9 +234,9 @@ def _(c):
 @test("ts/snippets-vs-lsp")
 def _(c):
     n = session(c, "blinkts", "src/service.ts", "vtsls")
-    case(c, n, "E2E", "items.fil", top=(None, "lsp"), tag="[known B2]", shot="items_fil")
-    case(c, n, "E2E", "items.fil", accept="items.fil", tag="[known B2]")  # snippet gives items.array.filter
-    case(c, n, "E2E", "items.red", top=(None, "lsp"), tag="[known B2]")
+    case(c, n, "E2E", "items.fil", top=(None, "lsp"), shot="items_fil")
+    case(c, n, "E2E", "items.fil", accept="items.fil")  # snippet gives items.array.filter
+    case(c, n, "E2E", "items.red", top=(None, "lsp"))
     case(c, n, "E2E", "console.cl", top="clear")
     case(c, n, "E2E", "clg", top=("clg", "snippets"), accept="console.log(")  # snippet on an empty line: expected
 
