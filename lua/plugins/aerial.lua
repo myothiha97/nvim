@@ -314,6 +314,43 @@ local function open_or_jump()
   end
 end
 
+-- zm / zr / zM / zR in the panel: refold the tree but keep the cursor on the symbol
+-- it was on, like GoLand's structure view. aerial's own versions end in
+-- tree.set_collapse_level -> _post_tree_mutate(bufnr) with no cursor position, which
+-- re-syncs the panel cursor to the symbol under the CODE cursor, so every refold
+-- made the cursor jump away (often to the top). `za`/`zo`/`zc` pass a position and
+-- keep it already. A symbol the refold hides hands the cursor to its nearest
+-- visible parent. Runs only on these keypresses: one pass over the visible rows.
+--
+-- WARN: SILENT FAILURE - relies on aerial internals: `bufdata:item(row)`, items'
+-- `parent` links, and BufData:iter({ skip_hidden = true }) rows matching the panel
+-- rows (as draw_details does). If an update breaks them, the cursor just stays
+-- where aerial put it (pcall'd); the refold itself is aerial's own and still works.
+local function keep_cursor(fold_action)
+  return function()
+    local win = vim.api.nvim_get_current_win()
+    local bufdata = require("aerial.data").get(0)
+    local item = bufdata and bufdata:item(vim.api.nvim_win_get_cursor(win)[1])
+    require("aerial")[fold_action](0, vim.v.count)
+    if not item then
+      return
+    end
+    pcall(function()
+      local rows = {}
+      for _, visible, row in bufdata:iter({ skip_hidden = true }) do
+        rows[visible] = row
+      end
+      local target = item
+      while target and not rows[target] do
+        target = target.parent
+      end
+      if target then
+        vim.api.nvim_win_set_cursor(win, { rows[target], 0 })
+      end
+    end)
+  end
+end
+
 -- The lualine breadcrumb is on by default, but only from the first file opened
 -- (BREADCRUMB_AUTO_GROUP below), so startup and the dashboard never load aerial.
 -- While it is drawn, aerial is attached to every buffer and re-reads symbols
@@ -758,6 +795,11 @@ return {
         ["s"] = "actions.scroll",
         ["p"] = false,
         ["l"] = { callback = open_or_jump, desc = "Expand the symbol, or jump to it when there is nothing to expand" },
+        -- aerial's own fold-level actions, minus the cursor jump (see keep_cursor)
+        ["zm"] = { callback = keep_cursor("tree_decrease_fold_level"), desc = "Decrease the fold level of the tree" },
+        ["zr"] = { callback = keep_cursor("tree_increase_fold_level"), desc = "Increase the fold level of the tree" },
+        ["zM"] = { callback = keep_cursor("tree_close_all"), desc = "Collapse all nodes in the tree" },
+        ["zR"] = { callback = keep_cursor("tree_open_all"), desc = "Expand all nodes in the tree" },
       }
       return opts
     end,
