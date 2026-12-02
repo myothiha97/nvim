@@ -128,6 +128,23 @@ return {
             async = true,
             min_keyword_length = 1,
             should_show_items = true,
+            -- Insert tabstops empty: `${1:object}` becomes `${1}`, so accepting
+            -- `clg` gives `console.log(|);`, not `object` left selected. Tab still
+            -- jumps through the stops. Nested ones (`${1:${TM_FILENAME}}`) and
+            -- choices are left alone. Runs once per completion request on the
+            -- filetype's snippet list (~60 items), not on every keystroke.
+            transform_items = function(_, items)
+              for _, item in ipairs(items) do
+                local text = item.insertText and item.insertText:gsub("%${(%d+):[^{}$]*}", "${%1}")
+                if text then
+                  item.insertText = text
+                  if item.textEdit then
+                    item.textEdit.newText = text
+                  end
+                end
+              end
+              return items
+            end,
           },
           buffer = {
             min_keyword_length = 3,
