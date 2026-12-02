@@ -155,6 +155,17 @@ return {
       },
 
       interactions = {
+        -- CodeCompanion's code review (`:CodeCompanionReview`), OFF (Myo, 2026-12-02).
+        -- Not used here: edits are reviewed through the approval prompt and `cp`.
+        -- When on, EVERY chat send snapshots the repo first: a synchronous
+        -- `git add --all .` of the whole worktree into a private index
+        -- (code_review/baseline.lua), with no timeout. On a repo with a lot of
+        -- untracked data that froze Neovim after <CR> until Ctrl-C killed git
+        -- (measured: 17.7 s with 600 MB untracked, 0 s with this off). A killed
+        -- run also leaves `.git/codecompanion-index.lock`, and every snapshot
+        -- copies untracked files into `.git` under refs/worktree/codecompanion.
+        -- Turning it back on brings all of that back.
+        code_review = { enabled = false },
         -- Inline on Claude Code (Myo, 2026-11-21): same subscription, account
         -- toggle and Sonnet/medium defaults as chat.
         -- WARNING if switching inline back to Copilot: this account rejects the
