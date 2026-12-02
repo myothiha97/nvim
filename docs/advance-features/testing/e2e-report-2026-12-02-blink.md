@@ -211,3 +211,74 @@ TS  fil        -> .filter(() => {      (was: array.filter((item) => {)
 2. Go: type `printl` then `<CR>` -> `println()` with the cursor inside, no selection.
 3. TS: type `clg` then `<CR>` -> `console.log();` with the cursor inside the parens.
 4. Go: type `prind` -> still only `abc` (buffer) rows. That is B1, unchanged.
+
+---
+
+# Final pass (2026-12-02, evening): real typing, keys, perf
+
+Config: `main` at f2a9a82 (PR #110 merged) plus branch `fix/blink-comment-string-enter`.
+Same sandbox and method; every scenario 3 runs. **57/60 pass.** The 3 failures are B1
+(`go/typos`, gopls), the same in all 3 runs. No Lua/Vim errors in `:messages` in any session.
+
+## What was added
+
+| Scenario | What it does | Result |
+|---|---|---|
+| real/go-typing | types 7 lines of Go at human pace (50-140 ms per key, seeded jitter), picks 6 items from the menu, makes a typo and backspaces it, then `go build` | 3/3: code exactly as meant, build passes |
+| real/ts-typing | 5 lines of TS: method chain, `console.log`, member access, `items.filter`, then `tsc --noEmit` | 3/3 |
+| real/tsx-typing | `<p>{count}</p>` and `<button onClick={handleClick}>Add</button>` with mini.pairs and ts-autotag on, then `tsc` | 3/3 (`onClick` arrives as `onClick={}`) |
+| keys/navigate-accept-cancel | preselect, `<C-n>`/`<C-p>` (no text change), `<C-l>` accepts the selected item, first `<Esc>` closes menu only, second leaves insert | 3/3 |
+| keys/manual-docs-toggle | `<C-f>` docs on/off, `<C-i>` show/hide (sent as CSI-u, like Ghostty), `<C-b>` menu off/on | 3/3 |
+| go/trigger-undo-strings | `.` opens members by itself; one `u` undoes typed + accepted text | 3/3 |
+| ts/path-and-members | `"./` lists files; `items.` has only array members | 3/3 |
+| cmdline/ex-and-search | first `:Laz` of a session lists `Lazy`, `<Tab>` completes; `/userS` offers buffer words | 3/3 |
+| go/ts enter-in-comment-and-string | Enter at the end of a comment/string line keeps the text | 3/3 after the B5 fix |
+| perf/lazy-load-keystroke-latency | 3500-line Go and TS files: lazy load, CPU per key on/off, blink's own time, menu latency | 3/3 |
+
+## B5, Enter in comments and strings replaced the word: fixed on `fix/blink-comment-string-enter`
+
+- Seen (main): `// TODO: use` + Enter -> `// TODO: userService` (Go), `// TODO: set () {` plus a
+  setter snippet (TS); `fmt.Println("use` + Enter -> `fmt.Println("userService")`.
+- Cause: servers return nothing in comments/strings, so `buffer` (lsp's fallback) and
+  snippets were the only items, preselected, and `<CR>` is accept.
+- Fix (`lua/plugins/blink-cmp.lua`): `in_comment_or_string()` (treesitter, char before the
+  cursor, parent walk); `buffer` and `snippets` get `enabled = not in_comment_or_string()`.
+  LSP and path stay on, so import paths and JSDoc tags still complete; cmdline mode is
+  skipped so `/` search keeps buffer words.
+- Timing bug found on the way: blink asks on the keystroke, before the highlighter
+  re-parses, so TS `"use` still read as code. The function calls `parser:parse()` first:
+  0.52 ms median (0.69 p95) after a 1-char edit on 3507 lines; 0.0003 ms when already
+  parsed. Perf scenario unchanged by the fix (see below).
+- Behaviour change: no word/snippet menu while writing comments and strings (VS Code
+  default). Accepted trade-off.
+
+## Performance (3500-line files, completion on vs off, 3 runs)
+
+| File | Nvim CPU per key on / off | blink's own work | Server responses | Menu latency median |
+|---|---|---|---|---|
+| Go (gopls) | 29-31 / 13-17 ms | 1.8-2.2 ms/key | 0.75 per key, ~328 items | 12-14 ms |
+| TS (vtsls) | 19-22 / 12-15 ms | 1.1-1.3 ms/key | 0.11 per key, ~1650 items | 13-14 ms |
+
+- blink is lazy (not loaded before insert mode).
+- The rest of the CPU difference is Nvim drawing the menu window and decoding the server
+  JSON. A clean LuaJIT profile of a Go burst: semantic tokens 20 %, rpc decode 9 %,
+  blink fuzzy 3 %; treesitter label colouring in the menu measured at 0-1.5 ms/key.
+- gopls marks every list incomplete, so it re-sends ~330 items per keystroke; VS Code
+  with gopls receives the same traffic. No config issue. Latency stays far below
+  perception (menu ~12-14 ms; typed char appears ~2-3 ms later than with completion off).
+- Out of scope, noted: LSP semantic tokens are the largest Lua cost while typing, on or
+  off (gopls and vtsls have them enabled in `lsp.lua`).
+
+## Harness issues met in this pass (not config)
+
+- Warm-up Lua ended in a `--` comment; the harness appends ` end)()` on the same line.
+- A plain `send-keys C-i` is the Tab byte; Ghostty sends CSI-u (`docs/CLAUDE.md`), now emulated.
+- The perf files lived inside the Go fixture module (second `main` broke `go build`); now a
+  separate module, removed after the test.
+- Echo-latency probe: over-typing an auto-paired `)` does not change line length; only
+  medians were used, and the suite measures menu latency instead.
+
+## Limits (unchanged)
+
+Linux sandbox, not macOS + Ghostty + tmux; Copilot/cursortab/NES and CodeCompanion not
+exercised; Python/Lua/SQL completion not covered.

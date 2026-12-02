@@ -152,3 +152,4 @@ the checkpoint triage sees them. Run the ROI test (rules.md #9) on each.
 | [`makefile-formatter.md`](done/makefile-formatter.md)                 | conform `bake` (mbake) formats Makefiles on save; ~120 ms per save, Makefiles only                   |
 | [`quickfix-list-persistence.md`](done/quickfix-list-persistence.md)   | cwd-scoped JSON, bounded restore, pcall-wrapped I/O                                                  |
 | [`scroll-popup-without-focus.md`](done/scroll-popup-without-focus.md) | `<C-e>` / `<C-y>` scroll a visible doc popup without entering it; falls back to native when no popup |
+| [`blink-completion-precision.md`](done/blink-completion-precision.md) | no placeholders, snippets below symbols and not after `.`, no menu in comments/strings; e2e 57/60 (B1 = gopls) |

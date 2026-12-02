@@ -75,6 +75,8 @@ Preserve that reasoning when editing around it.
   snippets provider `transform_items`), and gopls has `usePlaceholders = false` (`lsp.lua`),
   so a Go function inserts `name()` with the cursor inside. TS: `completeFunctionCalls = false`
   and `auto_brackets` off, so a TS function inserts the bare name
+- No buffer words or snippets in comments/strings (`in_comment_or_string`, treesitter, re-parses
+  first); LSP/path stay on. Before: Enter at the end of `// TODO: use` accepted a word or snippet
 - Snippet fields have no fill (`SnippetTabstop*` bg NONE in solarized-osaka). Insert `<Tab>`
   (keymaps.lua) is cursortab/NES/indent, NOT a snippet jump; leaving insert ends a snippet
 - Go typos are filtered by gopls, not blink: gopls drops any candidate its matcher rejects
