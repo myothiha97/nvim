@@ -776,6 +776,64 @@ return {
         end,
       })
 
+      -- Re-fold "Context:" blocks that lost their fold (Myo, 2026-11-29).
+      -- Manual folds belong to a window. CodeCompanion folds a new Context block
+      -- inside nvim_buf_call; if the reply finishes while the chat panel is hidden
+      -- that runs in a throwaway window, so the fold is lost and the block shows
+      -- expanded when the panel opens again. Runs when the panel opens: one pass
+      -- over the chat lines, nothing per keystroke or per streamed chunk.
+      -- WARN: SILENT FAILURE. Plugin internals (CodeCompanion v20.2): `Folds:create_context_fold`
+      -- and the context block layout (header line, then `> ` item lines). If either
+      -- changes on a plugin bump this silently does nothing (pcall); re-check both.
+      local function refold_context(bufnr)
+        local winnr = vim.fn.bufwinid(bufnr)
+        if winnr == -1 or not require("codecompanion.config").display.chat.fold_context then
+          return
+        end
+        local header = require("codecompanion.interactions.chat.context").HEADER
+        local folds = require("codecompanion.interactions.chat.ui.folds")
+        local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+        local row = 1
+        while row <= #lines do
+          if lines[row] == header then
+            local last = row
+            while lines[last + 1] and lines[last + 1]:sub(1, 2) == "> " do
+              last = last + 1
+            end
+            -- A single item is left unfolded, as CodeCompanion does.
+            -- `foldlevel == 0` means NO fold here, so only a lost fold is
+            -- re-created. Not `foldclosed == -1`: that is also true for a block
+            -- you opened with `za`, which would collapse again on every reopen.
+            vim.api.nvim_win_call(winnr, function()
+              if last - row >= 2 and vim.fn.foldlevel(row) == 0 then
+                -- Folding moves the cursor; restore the view so the panel does not jump.
+                local view = vim.fn.winsaveview()
+                folds:create_context_fold(bufnr, row - 1, last - 1, header)
+                vim.fn.winrestview(view)
+              end
+            end)
+            row = last
+          end
+          row = row + 1
+        end
+      end
+
+      vim.api.nvim_create_autocmd("User", {
+        group = group,
+        pattern = "CodeCompanionChatOpened",
+        callback = function(args)
+          local bufnr = args.data and args.data.bufnr
+          if type(bufnr) ~= "number" then
+            return
+          end
+          vim.schedule(function()
+            if vim.api.nvim_buf_is_valid(bufnr) then
+              pcall(refold_context, bufnr)
+            end
+          end)
+        end,
+      })
+
       -- Fold each run of 2+ consecutive tool-call lines ("Read ...", "Execute ...")
       -- into one closed line, "  7 tool calls", once a reply finishes (Myo,
       -- 2026-11-22). `za` opens a run; `K` on a line still shows its details.
