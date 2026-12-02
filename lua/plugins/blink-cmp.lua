@@ -101,13 +101,18 @@ return {
           sql = { inherit_defaults = true, "sql_keywords", "dadbod" },
           mysql = { inherit_defaults = true, "dadbod" },
           plsql = { inherit_defaults = true, "dadbod" },
-          -- The CodeCompanion chat is free-form text for the AI, so word/snippet
+          -- CodeCompanion prompts are free-form text for the AI, so word/snippet
           -- suggestions are noise. No `inherit_defaults` drops the default sources;
-          -- CodeCompanion's own source stays (it adds itself), so `/`, `@` and `#`
-          -- still complete. Only these two chat filetypes; nothing else is touched.
-          -- Drawback: `<C-i>` in the chat shows only CodeCompanion's items too.
+          -- CodeCompanion's own source adds itself to all three prompt filetypes
+          -- (config.constants.PROMPT_FILETYPES), so `/`, `@` and `#` still
+          -- complete. Covers the chat panel (`codecompanion`), its split input
+          -- (`codecompanion_chat_input`) and the `<leader>ai` inline float
+          -- (`codecompanion_input`); nothing else is touched.
+          -- Drawback: `<C-i>` there shows only CodeCompanion's items too, and file
+          -- paths no longer complete as typed (use the `#`/`/` file commands).
           codecompanion = {},
           codecompanion_chat_input = {},
+          codecompanion_input = {},
         },
         transform_items = function(_, items)
           return items
