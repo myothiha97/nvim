@@ -192,6 +192,22 @@ def accept_plain(c, n, marker, text, line, after):
 @test("go/accept-no-placeholders")
 def _(c):
     n = session(c, "blinkgo", "main.go", "gopls")
+    # Typing inside the accepted call: snippet session on, but no fill painted.
+    type_at(n, "E2E", "printl")
+    n.keys("<CR>", settle=0.5)
+    n.keys('"typed', settle=0.3)
+    st = n.lua("""local hl = {} for _, g in ipairs({'SnippetTabstop','SnippetTabstopActive'}) do
+      hl[g] = vim.api.nvim_get_hl(0, {name=g, link=false}).bg or 'none' end
+      return {active = vim.snippet.active(), hl = hl}""")
+    c.shot("typing_in_call")
+    c.check(st["active"], "snippet session is on while typing in println(|)", st)
+    c.check(all(v == "none" for v in st["hl"].values()), "snippet fields paint no background", st)
+    # <Tab> is the cursortab/NES/indent key in keymaps.lua, not a snippet jump, so
+    # leaving insert mode is what ends the session (autocmds.lua ModeChanged).
+    n.keys("<Esc>")
+    n.keys("<Esc>", settle=0.3)
+    c.check(not n.lua("return vim.snippet.active()"), "leaving insert mode ends the snippet", None)
+    reset(n)
     accept_plain(c, n, "E2E", "printl", "println()", ")")
     accept_plain(c, n, "E2E", "fmt.Printl", "fmt.Println()", ")")
     accept_plain(c, n, "E2E", "handleReq", "handleRequest()", ")")

@@ -116,6 +116,29 @@ TS  fil        -> .filter(() => {      (was: array.filter((item) => {)
 - Regression checks: `go/accept-no-placeholders`, `ts/accept-no-placeholders`. Both go red
   on main (negative control below).
 
+
+## Fixed on this branch: blue fill while typing inside an accepted call
+
+- Seen (your screenshot): after `println()` was accepted, the text typed between the
+  parentheses had a blue box until you left insert mode.
+- Cause: gopls sends the call as a snippet (`println(${1})$0`). Nvim highlights the
+  field being typed with `SnippetTabstopActive`, which links to `Visual` (`#24275a`).
+- Fix (`lua/colorschemes/solarized-osaka/init.lua`, `on_highlights`): `SnippetTabstop`
+  and `SnippetTabstopActive` get `bg = "NONE"`. The snippet session itself is unchanged.
+- Check: `go/accept-no-placeholders` types inside `println(|)` and asserts both groups
+  have no background. Red on main (`2369370` = `#24275a` on both), green 3/3 with the fix.
+
+## Flagged, not fixed: B4, `<Tab>` never jumps between snippet fields
+
+- `config/keymaps.lua:560` maps insert `<Tab>` to cursortab accept, then Copilot NES,
+  otherwise a literal tab. That replaces Nvim's default `<Tab>` snippet jump, so a
+  snippet's later fields (e.g. `fori`, `fn`, `fil`) can only be reached by moving the
+  cursor by hand. Leaving insert mode ends the session (`autocmds.lua` ModeChanged).
+- Same on main; not caused by this branch. Matters more now that tabstops are empty.
+- Suggested fix: in that mapping, before the literal tab, return
+  `<Cmd>lua vim.snippet.jump(1)<CR>` when `vim.snippet.active({ direction = 1 })`
+  (and `<S-Tab>` for -1). Keymap change, so your decision. ~15 min + a suite check.
+
 ## Flagged, not fixed (your decision)
 
 | # | Finding | Cause | Suggested fix | Effort |
@@ -175,7 +198,8 @@ TS  fil        -> .filter(() => {      (was: array.filter((item) => {)
 ## Files changed
 
 - `lua/plugins/lsp.lua`: gopls `usePlaceholders = false` (B3)
-- `lua/plugins/blink-cmp.lua`: snippets `transform_items`, empty tabstops (B3)
+- `lua/plugins/blink-cmp.lua`: snippets `transform_items`, empty tabstops (B3); score 95 and hidden after `.` (B2)
+- `lua/colorschemes/solarized-osaka/init.lua`: no fill on snippet fields
 - `docs/CLAUDE.md`: Completion section
 - `scripts/e2e/suite_blink.py`, `scripts/e2e/fixtures/blinkgo/`, `scripts/e2e/fixtures/blinkts/`,
   `scripts/e2e/README.md`: new suite
