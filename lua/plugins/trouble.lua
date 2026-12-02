@@ -11,7 +11,8 @@
 -- JS/TS rows that vtsls mislabels as `Variable` get the icon their real role deserves (see
 -- ROLE_KIND).
 --
--- Shape: the panel opens as a flat list of the file's TOP-LEVEL declarations, like an IDE
+-- Shape: the panel opens fully EXPANDED since 2026-12-02 (`FOLD_ON_OPEN = false`). With the
+-- flag on, it opens as a flat list of the file's TOP-LEVEL declarations, like an IDE
 -- structure pane. Everything a symbol contains is still in the tree, just folded: `za`
 -- toggles a row, `zo`/`zc` open/close it, `zR`/`zM` open/close all. See apply_fold below for
 -- why this cannot be done with `win.wo.foldlevel`.
@@ -318,6 +319,9 @@ end
 -- Depth 2 is the filename node (measured: root, section, filename, symbol, ...), so folding
 -- AT 2 keeps the declarations visible and folds what is inside them.
 local DECLARATION_DEPTH = 2
+-- false = the outline opens fully expanded and nothing is folded for you (2026-12-02).
+-- Set it back to true for the collapsed declarations-only view described above.
+local FOLD_ON_OPEN = false
 local FOLD_RETRIES = 10
 local FOLD_RETRY_MS = 30
 
@@ -378,7 +382,7 @@ end
 -- Called from the filter on every refresh, so the common case (already folded) must cost no
 -- more than one lookup per open symbols view.
 local function request_fold(buf)
-  if fold_pending[buf] then
+  if not FOLD_ON_OPEN or fold_pending[buf] then
     return
   end
   for _, v in ipairs(open_symbol_views()) do
