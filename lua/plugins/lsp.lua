@@ -255,6 +255,11 @@ return {
           -- extra's `settings.gopls`, so everything else there is kept.
           settings = {
             gopls = {
+              -- LazyVim's Go extra sets `true`: accepting a function then fills
+              -- every argument with its parameter text (`println(args ...Type)`)
+              -- and leaves it selected. With `false` gopls still adds the
+              -- parentheses but leaves them empty, cursor inside, like GoLand.
+              usePlaceholders = false,
               hints = {
                 assignVariableTypes = false,
                 rangeVariableTypes = false,

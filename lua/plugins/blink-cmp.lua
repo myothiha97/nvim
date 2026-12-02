@@ -124,10 +124,37 @@ return {
             end,
           },
           snippets = {
-            score_offset = 100,
+            -- 5 below lsp: a real symbol with the same name (`ctx`, `err`, `fmt`)
+            -- ranks first, the snippet sits right under it. A prefix typed in
+            -- full still finds every snippet: the `exact` sort lifts exact labels
+            -- over fuzzy LSP matches (measured: 94/94 shown, worst rank 3).
+            score_offset = 95,
             async = true,
             min_keyword_length = 1,
-            should_show_items = true,
+            -- Not after a `.`: member access lists the object's own members only.
+            -- The snippets write the whole expression (`${1:array}.filter(...)`,
+            -- `fmt.Printf(...)`), so `items.fil` + <CR> gave `items..filter(`.
+            -- One character read per request; `thenc` is typed after `)`, not `.`.
+            should_show_items = function(ctx)
+              return ctx.line:sub(ctx.bounds.start_col - 1, ctx.bounds.start_col - 1) ~= "."
+            end,
+            -- Insert tabstops empty: `${1:object}` becomes `${1}`, so accepting
+            -- `clg` gives `console.log(|);`, not `object` left selected. Tab still
+            -- jumps through the stops. Nested ones (`${1:${TM_FILENAME}}`) and
+            -- choices are left alone. Runs once per completion request on the
+            -- filetype's snippet list (~60 items), not on every keystroke.
+            transform_items = function(_, items)
+              for _, item in ipairs(items) do
+                local text = item.insertText and item.insertText:gsub("%${(%d+):[^{}$]*}", "${%1}")
+                if text then
+                  item.insertText = text
+                  if item.textEdit then
+                    item.textEdit.newText = text
+                  end
+                end
+              end
+              return items
+            end,
           },
           buffer = {
             min_keyword_length = 3,

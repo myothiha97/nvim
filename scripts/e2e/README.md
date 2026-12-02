@@ -31,6 +31,7 @@ cd scripts/e2e
 python3 suite_go.py                     # Go / Delve debugger      (16 scenarios)
 python3 suite_node_py.py                # Node/TS js-debug + Python debugpy (8)
 python3 suite_test.py                   # neotest, panel, coverage, history (10)
+python3 suite_blink.py --setup && python3 suite_blink.py   # blink.cmp in Go/TS/TSX (9, needs gopls + vtsls)
 REPEAT=3 python3 suite_go.py stepping   # repeat runs / name filter
 python3 startup.py 15                   # TUI startup time (median of N)
 python3 nvc.py start s1 /tmp/nvim-e2e-fx/goapp main.go   # drive one session by hand

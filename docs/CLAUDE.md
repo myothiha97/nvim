@@ -64,13 +64,24 @@ Preserve that reasoning when editing around it.
 
 ## Completion (blink.cmp)
 
-- Sources: lsp (score 100), snippets (score 100), path, buffer
+- Sources: lsp (score 100), snippets (score 95, hidden right after a `.`), path, buffer
 - Tab/S-Tab unbound (use Enter to accept, Ctrl-n/p to navigate)
 - Ghost text disabled
 - Completions disabled in Avante and prompt buffers
 - Emmet LSP only for HTML files (NOT for TSX/JSX - causes unwanted suggestions)
 - Bracket-only completions from emmet are filtered out
 - Do NOT override snippets provider `opts.search_paths` - blink.cmp defaults already include `~/.config/nvim/snippets/`
+- No placeholder text after accepting: snippets insert empty tabstops (`${1:object}` -> `${1}`,
+  snippets provider `transform_items`), and gopls has `usePlaceholders = false` (`lsp.lua`),
+  so a Go function inserts `name()` with the cursor inside. TS: `completeFunctionCalls = false`
+  and `auto_brackets` off, so a TS function inserts the bare name
+- Snippet fields have no fill (`SnippetTabstop*` bg NONE in solarized-osaka). Insert `<Tab>`
+  (keymaps.lua) is cursortab/NES/indent, NOT a snippet jump; leaving insert ends a snippet
+- Go typos are filtered by gopls, not blink: gopls drops any candidate its matcher rejects
+  and marks results incomplete, so blink re-asks each keystroke and only `buffer` words
+  remain. blink's `fuzzy.max_typos` only helps servers that send the full list (vtsls)
+- E2E: `scripts/e2e/suite_blink.py` (Go/TS/TSX; report
+  `docs/advance-features/testing/e2e-report-2026-12-02-blink.md`)
 
 ## Snippets
 

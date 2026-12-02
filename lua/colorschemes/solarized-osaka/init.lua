@@ -891,6 +891,13 @@ return {
       hl.BlinkCmpDoc = { fg = c.base1, bg = c.bg }
       hl.BlinkCmpDocBorder = { fg = c.base02, bg = c.bg }
 
+      -- Snippet fields: no fill. Nvim links both to `Visual`, so the text typed
+      -- inside an accepted `println()` showed a blue selection-like box until
+      -- <Tab> or <Esc> ended the snippet. <Tab> still jumps between fields; only
+      -- the paint is gone (GoLand draws nothing there either). Added 2026-12-02.
+      hl.SnippetTabstop = { bg = "NONE" }
+      hl.SnippetTabstopActive = { bg = "NONE" }
+
       -- hl.BlinkCmpMenu = { fg = c.base1, bg = c.bg_popup } -- current live values
       -- hl.BlinkCmpMenuBorder = { fg = c.base02, bg = c.bg_popup } - current live values
       -- On the editor background, so it follows `bg` instead of a fixed value.
