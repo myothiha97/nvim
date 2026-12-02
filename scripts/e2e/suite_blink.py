@@ -613,7 +613,7 @@ def _(c):
     key(n, "<Esc>", 0.3)
 
 
-def enter_keeps_comment(c, n, text, tag="[known B5]"):
+def enter_keeps_comment(c, n, text, tag=""):
     """A person ending a comment/string line with Enter wants a new line, not the
     word under the menu (VS Code: no auto-suggestions in comments/strings by default)."""
     n.keys(":/E2E<CR>"); n.keys("S"); human(n, text); stable_items(n)
@@ -639,12 +639,15 @@ def _(c):
 
 # ------------------------------------------------------------------------------ perf
 def big_files():
-    """~3000-line Go and TS files, so per-keystroke cost shows up if there is any."""
+    """~3500-line Go and TS files. Go gets its own module (a second `main` in blinkgo
+    broke real/go-typing's build); both are removed again after the test."""
+    os.makedirs(f"{FX}/biggo", exist_ok=True)
+    open(f"{FX}/biggo/go.mod", "w").write("module example.com/biggo\n\ngo 1.24\n")
     go = ["package main", "", 'import "fmt"', ""]
     for i in range(700):
         go += [f"func helper{i}(value{i} int) int {{", f"\tresult{i} := value{i} * {i}", f"\treturn result{i}", "}", ""]
     go += ["func main() {", "\tfmt.Println(helper1(1))", "\t// E2E", "}"]
-    open(f"{FX}/blinkgo/big.go", "w").write("\n".join(go) + "\n")
+    open(f"{FX}/biggo/main.go", "w").write("\n".join(go) + "\n")
     ts = []
     for i in range(700):
         ts += [f"export function helper{i}(value{i}: number): number {{", f"  const result{i} = value{i} * {i};", f"  return result{i};", "}", ""]
@@ -672,24 +675,65 @@ def children(pid):
     return kids - {pid}
 
 
+# Times blink's own work: the completion response handler (blink converts, filters,
+# transforms) and the fuzzy matcher. Everything else in the CPU delta is Nvim drawing
+# the menu and decoding the server's JSON, which any completion client pays.
+INSTR = r"""
+_G.__perf = { fuzzy = 0, n_resp = 0, items = 0, handler = 0 }
+local fz = require('blink.cmp.fuzzy')
+if not fz.__wrapped then
+  local orig = fz.fuzzy
+  fz.fuzzy = function(...) local t = vim.uv.hrtime(); local r = { orig(...) }
+    __perf.fuzzy = __perf.fuzzy + (vim.uv.hrtime() - t); return unpack(r) end
+  fz.__wrapped = true
+end
+for _, cl in ipairs(vim.lsp.get_clients({ bufnr = 0 })) do
+  if not cl.__wrapped then
+    local orig = cl.request
+    cl.request = function(self, method, params, handler, bufnr)
+      if method == 'textDocument/completion' and handler then
+        local h = handler
+        handler = function(err, res, ctx, cfg)
+          __perf.n_resp = __perf.n_resp + 1
+          __perf.items = __perf.items + #((res and (res.items or res)) or {})
+          local t = vim.uv.hrtime(); h(err, res, ctx, cfg); __perf.handler = __perf.handler + (vim.uv.hrtime() - t)
+        end
+      end
+      return orig(self, method, params, handler, bufnr)
+    end
+    cl.__wrapped = true
+  end
+end
+"""
 BURST = "helper12(result) + helper345(value) + helper6(result) + helper99(value) "
 
 
-def burst_cost(n, enabled):
+def fresh_line(n):
+    key(n, "<Esc>"); key(n, "<Esc>", 0.2)
+    n.keys(":e!<CR>"); n.keys(":/E2E<CR>"); n.keys("S")
+
+
+def burst(n, enabled):
+    fresh_line(n)
+    human(n, "x"); bs(n, 1); time.sleep(0.3)  # blink loaded, line empty again
+    n.lua(INSTR)
     n.lua(f"vim.b.completion = {'true' if enabled else 'false'}")
     pid = n.lua("return vim.fn.getpid()")
     kids = children(pid)
     a, b = proc_cpu_ms(pid), sum(proc_cpu_ms(k) for k in kids)
-    t0 = time.time()
     human(n, BURST)
-    time.sleep(1.0)  # let the last requests finish
-    return (proc_cpu_ms(pid) - a) / len(BURST), (sum(proc_cpu_ms(k) for k in kids) - b) / len(BURST), time.time() - t0
+    time.sleep(1.2)
+    k = len(BURST)
+    p = n.lua("return __perf")
+    return {"nvim": (proc_cpu_ms(pid) - a) / k, "server": (sum(proc_cpu_ms(k_) for k_ in kids) - b) / k,
+            "blink": (p["handler"] + p["fuzzy"]) / 1e6 / k, "resp": p["n_resp"] / k,
+            "items": p["items"] / max(p["n_resp"], 1)}
 
 
 def menu_latency(n, prefix, label, samples=8):
     out = []
     for _ in range(samples):
-        n.keys("S")
+        fresh_line(n)
         human(n, prefix[:-1])
         time.sleep(0.4)
         t0 = time.time()
@@ -700,41 +744,38 @@ def menu_latency(n, prefix, label, samples=8):
                 out.append((time.time() - t0) * 1000)
                 break
             time.sleep(0.01)
-        key(n, "<Esc>"); key(n, "<Esc>", 0.1)
     out.sort()
-    return out[len(out) // 2] if out else None, out
+    return (out[len(out) // 2] if out else None), out
 
 
 @test("perf/lazy-load-keystroke-latency")
 def _(c):
     big_files()
-    for app, file, server in (("blinkgo", "big.go", "gopls"), ("blinkts", "src/big.ts", "vtsls")):
-        if os.path.exists(FRECENCY):
-            os.remove(FRECENCY)
-        n = c.n = open_nvim(f"{FX}/{app}", [file])
-        n.ctx = c
-        c.check(not n.lua("return package.loaded['blink.cmp'] ~= nil"), f"{file}: blink not loaded before insert mode (lazy)", None)
-        n.wait(f"for _,cl in ipairs(vim.lsp.get_clients({{bufnr=0}})) do if cl.name=='{server}' and cl.initialized then return true end end", 90, server)
-        n.wait("return #vim.lsp.get_clients({bufnr=0}) > 0", 10)
-        n.keys(":/E2E<CR>")
-        n.keys("S")
-        human(n, "x")  # load blink before measuring
-        key(n, "<Esc>"); key(n, "<Esc>", 0.2)
-        n.keys(":/E2E<CR>"); n.keys("S")
-        on = burst_cost(n, True)
-        key(n, "<Esc>"); key(n, "<Esc>", 0.2); n.keys(":/E2E<CR>"); n.keys("S")
-        off = burst_cost(n, False)
-        key(n, "<Esc>"); key(n, "<Esc>", 0.2)
-        n.lua("vim.b.completion = true")
-        n.keys(":/E2E<CR>")
-        med, all_ = menu_latency(n, "helper12", "helper12")
-        c.note(f"{file}: nvim CPU/key on {on[0]:.2f} ms, off {off[0]:.2f} ms; server CPU/key on {on[1]:.2f} ms, off {off[1]:.2f} ms; menu latency median {med and round(med)} ms {[round(x) for x in all_]}")
-        c.check(on[0] - off[0] < 8, f"{file}: completion adds < 8 ms nvim CPU per keystroke", (on, off))
-        c.check(med is not None and med < 400, f"{file}: menu shows the right item < 400 ms after the key", all_)
-        no_errors(c, n)
-        n.close()
-        c.n = None
-
+    try:
+        for d, file, server, needle in (("biggo", "main.go", "gopls", "fmt."), ("blinkts", "src/big.ts", "vtsls", "console.")):
+            if os.path.exists(FRECENCY):
+                os.remove(FRECENCY)
+            n = c.n = open_nvim(f"{FX}/{d}", [file])
+            n.ctx = c
+            c.check(not n.lua("return package.loaded['blink.cmp'] ~= nil"), f"{file}: blink not loaded before insert mode (lazy)", None)
+            n.wait(f"for _,cl in ipairs(vim.lsp.get_clients({{bufnr=0}})) do if cl.name=='{server}' and cl.initialized then return true end end", 90, server)
+            warm(n, needle)
+            on, off = burst(n, True), burst(n, False)
+            n.lua("vim.b.completion = true")
+            med, all_ = menu_latency(n, "helper12", "helper12")
+            fresh_line(n); key(n, "<Esc>")
+            c.note(f"{d}/{file}: nvim CPU/key on {on['nvim']:.1f} off {off['nvim']:.1f} ms; server +{on['server'] - off['server']:.1f} ms; "
+                   f"blink's own work {on['blink']:.2f} ms/key; {on['resp']:.2f} responses/key of ~{on['items']:.0f} items; "
+                   f"menu latency median {med and round(med)} ms {[round(x) for x in all_]}")
+            c.check(on["blink"] < 5, f"{file}: blink's own work < 5 ms per keystroke", on)
+            c.check(med is not None and med < 150, f"{file}: menu shows the right item < 150 ms after the key", all_)
+            no_errors(c, n)
+            n.close()
+            c.n = None
+    finally:
+        shutil.rmtree(f"{FX}/biggo", ignore_errors=True)
+        if os.path.exists(f"{FX}/blinkts/src/big.ts"):
+            os.remove(f"{FX}/blinkts/src/big.ts")
 
 if __name__ == "__main__":
     if "--setup" in sys.argv:
