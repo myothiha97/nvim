@@ -27,6 +27,11 @@ local FUNCTION_NODES = { arrow_function = true, function_expression = true, gene
 -- function/component row instead of the hook row
 local FUNCTION_WRAPPERS = { useCallback = true, useMemo = true, memo = true, forwardRef = true }
 
+-- false = the <leader>cs panel opens with every symbol expanded (2026-12-02).
+-- true = the old view: everything collapsed to the top-level rows. It drives both
+-- collapse points, the <leader>cs key and on_first_symbols, so flip only this.
+local COLLAPSE_ON_OPEN = false
+
 local get_node_text = vim.treesitter.get_node_text
 
 local function is_hook_name(name)
@@ -640,11 +645,11 @@ return {
         function()
           start_aerial()
           require("aerial").toggle()
-          if require("aerial").is_open() then
+          if COLLAPSE_ON_OPEN and require("aerial").is_open() then
             require("aerial").tree_close_all()
           end
         end,
-        desc = "Aerial Symbols View (Collapsed by default)",
+        desc = "Aerial Symbols View",
       },
     },
     opts = function(_, opts)
@@ -741,8 +746,10 @@ return {
       opts.link_folds_to_tree = false
       opts.link_tree_to_folds = false
 
-      opts.on_first_symbols = function(bufnr)
-        require("aerial").tree_close_all(bufnr)
+      if COLLAPSE_ON_OPEN then
+        opts.on_first_symbols = function(bufnr)
+          require("aerial").tree_close_all(bufnr)
+        end
       end
       opts.keymaps = {
         -- ["<2-LeftMouse>"] = "actions.tree_toggle", -- Double click to expand/collapse node
