@@ -25,6 +25,38 @@ local function toggle_blink()
   )
 end
 
+-- True when the text before the cursor is inside a comment or a string (treesitter).
+-- There the servers return nothing, so buffer words and snippets were the only
+-- items, preselected: Enter at the end of `// TODO: use` gave `// TODO: userService`
+-- (Go) or a whole setter snippet (TS). VS Code shows no suggestions in comments or
+-- strings by default either. Command-line mode is skipped: `/` search completes
+-- buffer words wherever the cursor sits.
+-- Cost: one get_node and a short parent walk per completion request (not per
+-- redraw), on the already-parsed tree.
+local function in_comment_or_string()
+  if vim.api.nvim_get_mode().mode:sub(1, 1) == "c" then
+    return false
+  end
+  local parser = vim.treesitter.get_parser(0, nil, { error = false })
+  if not parser then
+    return false
+  end
+  -- blink asks on the keystroke itself, before the highlighter re-parses: without
+  -- this the tree is one edit old and `"use` in TS still read as code. After a
+  -- one-character edit this is an incremental parse (measured in the e2e report).
+  parser:parse()
+  local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+  local ok, node = pcall(vim.treesitter.get_node, { pos = { row - 1, math.max(col - 1, 0) } })
+  while ok and node do
+    local kind = node:type()
+    if kind:find("comment", 1, true) or kind:find("string", 1, true) then
+      return true
+    end
+    node = node:parent()
+  end
+  return false
+end
+
 return {
   {
     "saghen/blink.cmp",
@@ -136,6 +168,9 @@ return {
             score_offset = 95,
             async = true,
             min_keyword_length = 1,
+            enabled = function()
+              return not in_comment_or_string()
+            end,
             -- Not after a `.`: member access lists the object's own members only.
             -- The snippets write the whole expression (`${1:array}.filter(...)`,
             -- `fmt.Printf(...)`), so `items.fil` + <CR> gave `items..filter(`.
@@ -144,9 +179,10 @@ return {
               return ctx.line:sub(ctx.bounds.start_col - 1, ctx.bounds.start_col - 1) ~= "."
             end,
             -- Insert tabstops empty: `${1:object}` becomes `${1}`, so accepting
-            -- `clg` gives `console.log(|);`, not `object` left selected. Tab still
-            -- jumps through the stops. Nested ones (`${1:${TM_FILENAME}}`) and
-            -- choices are left alone. Runs once per completion request on the
+            -- `clg` gives `console.log(|);`, not `object` left selected. The stops
+            -- stay, but insert <Tab> is cursortab/NES/indent (keymaps.lua), not a
+            -- snippet jump; leaving insert ends the snippet. Nested stops
+            -- (`${1:${TM_FILENAME}}`) and choices are left alone. Runs once per completion request on the
             -- filetype's snippet list (~60 items), not on every keystroke.
             transform_items = function(_, items)
               for _, item in ipairs(items) do
@@ -164,6 +200,11 @@ return {
           buffer = {
             min_keyword_length = 3,
             max_items = 10,
+            -- Off in comments/strings (see in_comment_or_string). It is also lsp's
+            -- fallback, so with both off a comment gets no menu and Enter is Enter.
+            enabled = function()
+              return not in_comment_or_string()
+            end,
           },
           sql_keywords = {
             name = "SQL",
