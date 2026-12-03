@@ -314,6 +314,29 @@ local function open_or_jump()
   end
 end
 
+-- zm in the panel: close one level above the CURSOR's symbol, not above the deepest
+-- symbol in the file. aerial's own zm (like Vim's) starts from the tree's max depth,
+-- and in a .tsx file that is nested JSX far off screen: ClassAddBookingDrawer.tsx is
+-- 8 levels deep, so the rows you look at (level 1) closed only on the 6th press.
+-- Since the panel opens fully expanded (COLLAPSE_ON_OPEN), that start point is the
+-- first thing you hit. New level = min(current, cursor level + 1) - count, so with
+-- the cursor on a level-1 row one zm closes every level-1 symbol with children and
+-- the next closes level 0. zr stays aerial's own: +1 from wherever zm left it.
+--
+-- WARN: SILENT FAILURE - reads aerial internals `collapse_level` and `max_level`. If
+-- an update renames them, the pcall fails and aerial's own zm runs instead.
+local function fold_from_cursor(bufdata, item, count)
+  local aerial = require("aerial")
+  local ok = item
+    and pcall(function()
+      local current = math.min(bufdata.collapse_level, bufdata.max_level)
+      aerial.tree_set_collapse_level(0, math.min(current, item.level + 1) - math.max(1, count))
+    end)
+  if not ok then
+    aerial.tree_decrease_fold_level(0, count)
+  end
+end
+
 -- zm / zr / zM / zR in the panel: refold the tree but keep the cursor on the symbol
 -- it was on, like GoLand's structure view. aerial's own versions end in
 -- tree.set_collapse_level -> _post_tree_mutate(bufnr) with no cursor position, which
@@ -326,12 +349,17 @@ end
 -- `parent` links, and BufData:iter({ skip_hidden = true }) rows matching the panel
 -- rows (as draw_details does). If an update breaks them, the cursor just stays
 -- where aerial put it (pcall'd); the refold itself is aerial's own and still works.
-local function keep_cursor(fold_action)
+-- `fold` is an aerial action name, or a function(bufdata, item, count) for zm below.
+local function keep_cursor(fold)
   return function()
     local win = vim.api.nvim_get_current_win()
     local bufdata = require("aerial.data").get(0)
     local item = bufdata and bufdata:item(vim.api.nvim_win_get_cursor(win)[1])
-    require("aerial")[fold_action](0, vim.v.count)
+    if type(fold) == "function" then
+      fold(bufdata, item, vim.v.count)
+    else
+      require("aerial")[fold](0, vim.v.count)
+    end
     if not item then
       return
     end
@@ -795,8 +823,9 @@ return {
         ["s"] = "actions.scroll",
         ["p"] = false,
         ["l"] = { callback = open_or_jump, desc = "Expand the symbol, or jump to it when there is nothing to expand" },
-        -- aerial's own fold-level actions, minus the cursor jump (see keep_cursor)
-        ["zm"] = { callback = keep_cursor("tree_decrease_fold_level"), desc = "Decrease the fold level of the tree" },
+        -- aerial's own fold-level actions, minus the cursor jump (see keep_cursor);
+        -- zm counts from the cursor's level instead (see fold_from_cursor)
+        ["zm"] = { callback = keep_cursor(fold_from_cursor), desc = "Decrease the fold level from the cursor" },
         ["zr"] = { callback = keep_cursor("tree_increase_fold_level"), desc = "Increase the fold level of the tree" },
         ["zM"] = { callback = keep_cursor("tree_close_all"), desc = "Collapse all nodes in the tree" },
         ["zR"] = { callback = keep_cursor("tree_open_all"), desc = "Expand all nodes in the tree" },
