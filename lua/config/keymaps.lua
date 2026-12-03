@@ -263,6 +263,14 @@ vim.keymap.set({ "n", "v" }, "<ScrollWheelUp>", scroll_depth .. "<C-y>", { norem
 vim.keymap.set("i", "<ScrollWheelDown>", "<C-o>" .. scroll_depth .. "<C-e>", { noremap = true })
 vim.keymap.set("i", "<ScrollWheelUp>", "<C-o>" .. scroll_depth .. "<C-y>", { noremap = true })
 
+-- NOTE (known issue, left as is): insert-mode `<C-o>` followed by a REGISTER does not work.
+-- `<C-o>"_D` types `"_D` as text instead of deleting to the end of the line. which-key's `"`
+-- registers trigger (LazyVim default, normal mode) takes the `"`, and from the one-shot <C-o>
+-- state it falls back to insert mode. `nvim --clean` does it right. Other <C-o> commands
+-- (`<C-o>D`, `<C-o>dw`, and every <C-o> map in this file) are fine, so never put a register
+-- after <C-o> in a mapping. Found by the 2026-12-03 E2E run. Possible fix, untested: which-key
+-- `plugins = { registers = false }` (it also loses the `"` register popup).
+
 -- Horizontal mouse/trackpad scroll: override Neovim's default 6-column jump
 -- with native sideways scrolling at a small 3-column step.
 -- the Horizontal scroll is still not very smooth compared to vertical scrolling, but in this current time thats the best we can do with Neovim's input system.
