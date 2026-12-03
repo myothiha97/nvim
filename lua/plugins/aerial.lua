@@ -337,6 +337,50 @@ local function fold_from_cursor(bufdata, item, count)
   end
 end
 
+-- Folds in the panel survive edits (2026-12-03). aerial remembers a collapsed row by
+-- `item.id`, which data.set_symbols builds as "<index>:<name>". Adding or removing a
+-- symbol above a folded one shifts every index below it, so on the next symbol
+-- update the fold silently reopened. Re-key each symbol by its path instead, the way
+-- trouble.lua's assign_path_ids does: parent path + kind + name, with `#n` for
+-- same-name siblings (JSX `p`, `div`). In aerial 28fe6e8 `id` is read only by the
+-- collapsed table (BufData:is_collapsed / set_collapsed), so nothing else changes.
+-- Runs once per symbol update (after aerial's update delay), one pass over the
+-- symbols; never per keystroke.
+--
+-- A symbol whose name changes still loses its fold: its path changed. For a hook
+-- row that includes the destructured names (`useX { a, b }`), so editing those
+-- reopens it too. Stale keys of deleted symbols stay in the table, as they already
+-- did with index ids.
+local function stamp_path_ids(items, prefix)
+  local count = {}
+  for _, item in ipairs(items) do
+    local base = prefix .. "/" .. tostring(item.kind) .. ":" .. tostring(item.name)
+    local n = (count[base] or 0) + 1
+    count[base] = n
+    item.id = n == 1 and base or (base .. "#" .. n)
+    if item.children then
+      stamp_path_ids(item.children, item.id)
+    end
+  end
+end
+
+-- WARN: SILENT FAILURE - wraps aerial's internal data.set_symbols, relying on it to
+-- keep `items` as bufdata.items (same tables) and to assign ids before returning. If
+-- an update renames or reworks it, folds go back to reopening after edits; nothing
+-- errors (the guard skips the wrap, the stamp is pcall'd).
+local function keep_folds_across_edits()
+  local data = require("aerial.data")
+  local set_symbols = data.set_symbols
+  if type(set_symbols) ~= "function" or data.path_ids_wrapped then
+    return
+  end
+  data.path_ids_wrapped = true
+  data.set_symbols = function(buf, items, ...)
+    set_symbols(buf, items, ...)
+    pcall(stamp_path_ids, items, "")
+  end
+end
+
 -- zm / zr / zM / zR in the panel: refold the tree but keep the cursor on the symbol
 -- it was on, like GoLand's structure view. aerial's own versions end in
 -- tree.set_collapse_level -> _post_tree_mutate(bufnr) with no cursor position, which
@@ -836,6 +880,7 @@ return {
       -- Only stores the opts (aerial lazy-loads); start_aerial() runs the real setup
       setup_opts = vim.deepcopy(opts)
       require("aerial").setup(opts)
+      keep_folds_across_edits()
       -- Signatures, types and hook bindings: the picker's secondary-text colour
       -- (path prefix), not Comment, which is italic in this theme
       vim.api.nvim_set_hl(0, "AerialDetail", { link = "SnacksPickerDir" })
