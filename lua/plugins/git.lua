@@ -224,7 +224,18 @@ return {
       word_diff = false,
       current_line_blame = false, -- the only per-cursor-move option; off for perf
       current_line_blame_opts = { delay = 300, virt_text_pos = "eol" },
-      attach_to_untracked = false,
+      -- Track new (untracked) files too, on 2026-12-03. With `false`, a buffer opened while
+      -- its file was untracked never attached again: after `git add` + commit from a
+      -- terminal, edits showed no signs and no `[+]` until `:bd` and reopen (finding F-GS,
+      -- scripts/e2e/suite_realdev.py). What `true` changes, all measured that day:
+      -- - a new file shows every line as added, and the statusline `[+]` badge, until it is
+      --   committed. That doubles as the "this file is new" signal.
+      -- - `ghr` on a new file removes every line (it resets to "no file"); `u` undoes it.
+      -- - gitignored files and files outside a repo are still never attached.
+      -- - no typing cost: 11.5k-line untracked TSX, key latency p50 7.5 ms vs 7.8 ms
+      --   tracked-only, inside run-to-run noise. Files over `max_file_length` (40k lines,
+      --   gitsigns default) are never attached, so that bounds the diff.
+      attach_to_untracked = true,
       update_debounce = 100,
       -- Bordered popup for ghp so it reads as a distinct window.
       preview_config = {
