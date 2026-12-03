@@ -128,7 +128,16 @@ end
 
 LSP_READY = r"""
 local buf = vim.api.nvim_get_current_buf()
-local c = vim.lsp.get_clients({ bufnr = buf })[1]
+-- The client that answers documentSymbol, not simply the first one: on a signed-in Mac the
+-- Copilot server (and tailwind/emmet in TSX) attach too, never answer it, and the wait timed
+-- out at 240 s whenever one of them came first in the list (2026-12-03).
+local c
+for _, cl in ipairs(vim.lsp.get_clients({ bufnr = buf })) do
+  if cl:supports_method("textDocument/documentSymbol", buf) then
+    c = cl
+    break
+  end
+end
 if not c then return nil end
 _G.__lsp_ready = _G.__lsp_ready or {}
 local st = _G.__lsp_ready
@@ -228,7 +237,7 @@ class Run:
         args = []
         if mode == "clean":
             site = os.path.expanduser("~/.local/share/nvim/site")
-            args = ["--clean", "--cmd", f"'set rtp^={site}'", "-c", "'lua pcall(vim.treesitter.start)'", "-c", "'set number relativenumber cursorline'"]
+            args = ["--clean", "--cmd", f"set rtp^={site}", "-c", "lua pcall(vim.treesitter.start)", "-c", "set number relativenumber cursorline"]
         reset_fixture(t["cwd"], t["file"])
         ab = AB_VARIANTS.get(AB, {}) if mode == "config" else {}
         if ab.get("spec"):

@@ -29,7 +29,7 @@ pip install pynvim pyte pillow          # pyte/pillow only for PNG screenshots
 scripts/e2e/setup.sh                    # copies fixtures/ to /tmp/nvim-e2e-fx, npm/pip installs
 cd scripts/e2e
 python3 suite_go.py                     # Go / Delve debugger      (16 scenarios)
-python3 suite_node_py.py                # Node/TS js-debug + Python debugpy (8)
+python3 suite_node_py.py                # Node/TS js-debug + Python debugpy (9)
 python3 suite_test.py                   # neotest, panel, coverage, history (10)
 python3 suite_blink.py --setup && python3 suite_blink.py   # blink.cmp in Go/TS/TSX (9, needs gopls + vtsls)
 python3 suite_realdev.py --setup && python3 suite_realdev.py # build a Go API + a React/TS app by typing (2)

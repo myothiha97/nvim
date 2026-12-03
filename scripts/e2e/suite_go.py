@@ -89,7 +89,14 @@ def _(c):
     b = bar(n) or ""
     c.check(b.count("") + len(re.findall(r"[^\s]", b)) >= 6, "control bar rendered", b)
     c.check(s["cur"]["file"] == "main.go" and s["cur"]["line"] == 38, "cursor placed on stopped line", s["cur"])
-    stl = n.lua("return vim.api.nvim_eval_statusline(vim.o.statusline, {}).str")
+    # lualine refreshes the statusline every 400 ms on purpose (docs/CLAUDE.md), so a read right
+    # after the stop can still show the old line (1 in 3 runs, 2026-12-03). Wait up to 1.5 s.
+    t1 = time.time()
+    while True:
+        stl = n.lua("return vim.api.nvim_eval_statusline(vim.o.statusline, {}).str")
+        if "Stopped at line 38" in stl or time.time() - t1 > 1.5:
+            break
+        time.sleep(0.1)
     c.check("Stopped at line 38" in stl, "statusline shows stopped line", stl)
     vars_txt = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
     c.check("total" in vars_txt and "i" in vars_txt and "u = {main.User}" in vars_txt, "Variables shows locals incl. struct", vars_txt)
@@ -715,17 +722,29 @@ def _(c):
     c.shot("goroutines")
     c.check("main.worker" in stacks, "Call Stack shows the worker goroutine", stacks)
     c.check(len(re.findall(r"Goroutine \d+  ", stacks)) >= 2, "several goroutines listed (`Goroutine N  fn` rows)", stacks)
-    # continue to hit the other workers: list must refresh (freshness fix)
-    n.keys("<leader>dc")
-    wait_stopped(n, line=30)
-    stacks2 = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_stacks' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
-    c.check(stacks2 != "", "Call Stack still populated on later stop", stacks2)
-    # navigate to an upper frame with 'o' in stacks panel: go to main.main frame of main goroutine
     n.keys("<leader>dG")
     time.sleep(0.4)
     c.check(st(n)["cur"]["ft"] == "dapui_stacks", "<leader>dG focuses Call Stack", st(n)["cur"])
-    n.keys("<leader>dt")
-    wait_no_session(n)
+    n.keys(":wincmd p<CR>")
+    # Continue. A second stop at line 30 is timing-dependent: workers that reach the breakpoint
+    # at the same moment are reported by Delve as ONE stop (plain `dlv` CLI too: one stop listing
+    # them, then the next continue exits; checked 2026-12-03 on an M-series Mac, where they
+    # always arrive together; the slower 2026-11-23 Linux box spread them out). So: when a
+    # second stop comes, the list must refresh (freshness fix); when not, the run must end cleanly.
+    n.keys("<leader>dc")
+    try:
+        wait_stopped(n, line=30, timeout=8)
+        again = True
+    except Timeout:
+        again = False
+    if again:
+        stacks2 = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_stacks' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
+        c.check(stacks2 != "", "Call Stack still populated on later stop", stacks2)
+        n.keys("<leader>dt")
+        wait_no_session(n)
+    else:
+        c.note("no second stop: the workers hit line 30 together (one Delve stop)")
+        c.check(n.lua("return require('dap').session() == nil"), "program ran to the end after continue")
 
 
 @test("go/panic-exception-stop")
@@ -800,6 +819,11 @@ def _(c):
     pick_config(n)
     wait_stopped(n, line=38)
     time.sleep(0.6)
+    # The menu is read from the screen text (an open popup menu blocks RPC). LazyVim's
+    # pumblend = 10 lets the code under the menu show through its blank cells, so a menu
+    # drawn over code reads `fuRungtoeCursorer` in a text capture (faint on screen, fine
+    # visually; seen 2026-12-03 once the menu landed over code). Opaque for this read only.
+    n.lua("vim.o.pumblend = 0")
     # right click on line 36 (`total := 0`) text in the editor window
     pos = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then local p=vim.fn.screenpos(w, 41, 2); return {p.row,p.col} end end")
     n.mouse(pos[0], pos[1], "right")

@@ -2,6 +2,7 @@
 import json, os, re, subprocess, sys, time
 
 from dapkit import *  # noqa
+from nvh import TMUX, sh
 from runner import test, run_all
 
 FX = os.environ.get("E2E_FX", "/tmp/nvim-e2e-fx")
@@ -46,20 +47,24 @@ def wait_bp(n, want, timeout=3):
 
 @test("node/first-breakpoint-press")
 def _(c):
-    """The FIRST <leader>dd in a session, when it has to load nvim-dap. 10/10 at 100 ms
-    between keys, 2-3/5 at 10-50 ms, 0/10 when all three arrive at once (2026-12-03)."""
-    from suite_realdev import lit
-    for gap, known in ((0.1, False), (0.03, True)):
-        clean_bp_store()
-        n = c.n = open_nvim(NODE, ["src/index.js"])
-        c.check(not n.lua("return package.loaded['dap'] ~= nil"), "nvim-dap not loaded before the first press")
-        n.keys(":4<CR>")
-        for ch in " dd":
-            lit(n, ch)
-            time.sleep(gap)
-        tag = "[known F-BPFIRST] " if known else ""
-        c.check(wait_bp(n, 1), f"{tag}first <leader>dd sets a breakpoint, keys {gap * 1000:.0f} ms apart")
-        n.close()
+    """The FIRST <leader>dd in a session, when it has to load nvim-dap (F-BPFIRST).
+
+    Measured 2026-12-03: 10/10 with keys 100 ms apart; with faster keys it is intermittent
+    and depends on how soon after opening the file the key arrives (0/10 all-at-once ~1.3 s
+    after open, 2-3/5 at 10-50 ms, 3/3 all-at-once in a later run). Once nvim-dap is loaded,
+    fast presses worked 20/20. Too timing-dependent for a stable [known] check, so only the
+    human-pace press is asserted here.
+    """
+    clean_bp_store()
+    n = c.n = open_nvim(NODE, ["src/index.js"])
+    c.check(not n.lua("return package.loaded['dap'] ~= nil"), "nvim-dap not loaded before the first press")
+    n.keys(":4<CR>")
+    # One literal key per send-keys call, so the gap is real. (Importing suite_realdev's `lit`
+    # here would also register that suite's scenarios with the runner.)
+    for ch in " dd":
+        sh(TMUX + ["send-keys", "-t", n.name, "-l", "--", ch])
+        time.sleep(0.1)
+    c.check(wait_bp(n, 1), "first <leader>dd sets a breakpoint (keys 100 ms apart)")
 
 
 @test("node/launch-file-step-exit")

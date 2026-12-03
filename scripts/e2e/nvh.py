@@ -68,7 +68,10 @@ class Nvim:
             os.remove(self.sock)
         env = {"PATH": TERMINAL_PATH, **(env or {})}
         envs = " ".join(f"{k}={shlex.quote(v)}" for k, v in env.items())
-        cmd = f"env TERM=tmux-256color COLORTERM=truecolor {envs} nvim --listen {self.sock} " + " ".join(args)
+        # Each arg is quoted: tmux runs this through a shell, and an unquoted `-c "let x = 0"`
+        # reached Neovim as `-c let` plus three file names (broke NEG=noformat, 2026-12-03).
+        cmd = f"env TERM=tmux-256color COLORTERM=truecolor {envs} nvim --listen {self.sock} " + " ".join(
+            shlex.quote(str(a)) for a in args)
         sh(TMUX + ["kill-session", "-t", self.name])
         r = sh(TMUX + ["new-session", "-d", "-s", self.name, "-x", str(cols), "-y", str(rows), "-c", cwd, cmd])
         assert r.returncode == 0, r.stderr

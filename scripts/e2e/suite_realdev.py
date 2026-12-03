@@ -26,8 +26,13 @@ from runner import test, run_all
 
 # Negative controls: NEG=noformat turns LazyVim's format-on-save off at runtime (the format
 # checks must go red); NEG=nolsp stops the language servers from starting (LSP checks must go red).
-NEG = {"noformat": ["-c", "let g:autoformat = 0"],
-       "nolsp": ["-c", "lua vim.lsp.enable({'gopls','vtsls'}, false)"]}.get(os.environ.get("NEG", ""), [])
+# `lua ... = false`, not `let g:autoformat = 0`: LazyVim reads it from Lua, where 0 is TRUE.
+NEG = {"noformat": ["-c", "lua vim.g.autoformat = false"],
+       # Stop gopls/vtsls as they attach. `vim.lsp.enable(..., false)` from -c did nothing:
+       # nvim-lspconfig loads later (LazyFile) and enables them again (control passed, 2026-12-03).
+       "nolsp": ["-c", "lua vim.api.nvim_create_autocmd('LspAttach', { callback = function(a) "
+                       "local c = vim.lsp.get_client_by_id(a.data.client_id) "
+                       "if c and (c.name == 'gopls' or c.name == 'vtsls') then c:stop(true) end end })"]}.get(os.environ.get("NEG", ""), [])
 # NVIM_APPNAME runs the suite against another config side by side (e.g. a branch worktree linked
 # as ~/.config/<name>); tmux sessions do not inherit it, so it is passed explicitly.
 APP_ENV = {"NVIM_APPNAME": os.environ["NVIM_APPNAME"]} if os.environ.get("NVIM_APPNAME") else None
@@ -105,6 +110,18 @@ def menu(n):
 
 CMD_PAIRS = []  # searches that got an auto-inserted closer in the cmdline
 EOL_MENU = []  # lines that ended with the menu open: an <CR> there accepts an item instead
+
+
+def leave_insert(n):
+    """<Esc> until Normal mode. While the completion menu is up, <Esc> is blink `cancel` and stays
+    in insert mode (blink-cmp.lua, by design), and the menu can pop up for the word just typed
+    (`title` from the buffer). A single <Esc> then left `o}` typed as text: the 2026-12-03
+    `TrimSpace(titleo})` glitch, 1 in 12 normal Go runs and every negative-control run."""
+    for _ in range(4):
+        n.keys("<Esc>", settle=0.1)
+        if n.lua("return vim.api.nvim_get_mode().mode") == "n":
+            return
+    raise AssertionError("still in insert mode after 4 <Esc>")
 
 
 def settle_menu_hidden(n, line=""):
@@ -550,7 +567,8 @@ def _(c):
     n.keys("o", settle=0.1)
     complete(c, n, "return strings.TrimSp", "TrimSpace", "go completion (unimported pkg)")
     lit(n, "title")
-    n.keys("<Esc>o", settle=0.05)
+    leave_insert(n)
+    n.keys("o", settle=0.05)
     lit(n, "}")
     n.keys("<Esc>")
     probe_take(c, n, "go typing")
@@ -568,7 +586,7 @@ def _(c):
     goto(n, "return t, nil")
     n.keys("wciw", settle=0.05)  # change `t` (Task) to `id` (int)
     lit(n, "id")
-    n.keys("<Esc>")
+    leave_insert(n)
     t0 = time.time()
     wait_diag(n, True, 30)
     c.note(f"type error diagnostic after {(time.time()-t0)*1000:.0f} ms")
@@ -592,7 +610,8 @@ def _(c):
     goto(n, 'write tests" {')
     n.keys("ciw", settle=0.05)  # "write tests" -> "wrong tests"
     lit(n, "wrong")
-    n.keys("<Esc>:w<CR>", settle=0.3)
+    leave_insert(n)
+    n.keys(":w<CR>", settle=0.3)
     goto(n, "created := s.Add")
     n.keys("<leader>tr")
     cnt = wait_tests(n, 1)
