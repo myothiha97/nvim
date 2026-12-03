@@ -271,6 +271,14 @@ return {
         },
         -- TypeScript LSP optimization (React/TSX focused). Genuinely
         -- TS-specific tuning only; shared behavior (debounce, keys) is global.
+        --
+        -- NOTE (known issue, upstream, left as is): a NEW file opened with `:e src/Foo.tsx` and
+        -- never saved gets no auto-import suggestions for the project's own exports (typing
+        -- `<TaskLi` offers DOM types, not `TaskList`). tsserver only puts files that exist on
+        -- disk into the tsconfig project; an unsaved buffer lands in an isolated "inferred"
+        -- project that cannot see the rest of src/. Imports from node_modules (`useState`)
+        -- still work. Workaround: `:w` once right after creating the file. Files created in
+        -- oil exist on disk already, so they are not affected. Found by the 2026-12-03 E2E run.
         vtsls = {
           settings = {
             typescript = {
