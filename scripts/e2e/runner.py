@@ -55,7 +55,10 @@ def run_all(repeat=1, only=None, out="results.json"):
             try:
                 fn(c)
             except Exception as e:  # noqa
-                err = "".join(traceback.format_exception(e))[-3000:]
+                err = "".join(traceback.format_exception(e))
+                # A Timeout appends a full screen dump; keep the head too, or the failing
+                # line of the traceback is cut off and only the screen remains.
+                err = err if len(err) <= 4000 else err[:1500] + "\n…\n" + err[-2500:]
                 try:
                     c.shot("ERROR")
                 except Exception:
