@@ -32,6 +32,7 @@ python3 suite_go.py                     # Go / Delve debugger      (16 scenarios
 python3 suite_node_py.py                # Node/TS js-debug + Python debugpy (8)
 python3 suite_test.py                   # neotest, panel, coverage, history (10)
 python3 suite_blink.py --setup && python3 suite_blink.py   # blink.cmp in Go/TS/TSX (9, needs gopls + vtsls)
+python3 suite_realdev.py --setup && python3 suite_realdev.py # build a Go API + a React/TS app by typing (2)
 REPEAT=3 python3 suite_go.py stepping   # repeat runs / name filter
 python3 startup.py 15                   # TUI startup time (median of N)
 python3 nvc.py start s1 /tmp/nvim-e2e-fx/goapp main.go   # drive one session by hand
@@ -45,6 +46,27 @@ Checks marked `[known Fn]` fail on purpose. Each one is an open issue in
 passing, the issue is fixed.
 
 Workflow (how to ask Claude, the loop, limits): `docs/advance-features/e2e-testing/e2e-workflow.md`.
+
+## Real development (added 2026-12-03)
+
+`suite_realdev.py` builds two small projects from an empty folder the way a person would, with
+every line of source typed through tmux: a Go HTTP API (store, handler, tests, main) and a
+React/TS app (logic, vitest tests, two TSX components). On the way it uses oil to create the first
+file, completion with auto-import, format on save, diagnostics, `gd`/`K`/`gr`/rename across
+files, both pickers, neotest, the Go debugger and gitsigns. At the end the projects must build,
+vet, type-check and pass their tests outside Neovim, and every file must already be formatted.
+It also records per-key latency, main-loop stalls, save+format time, and how often the
+completion menu was still open at the end of a typed line (an `<CR>` there accepts an item).
+
+Typing rules (see the module docstring): leading indent is not typed, `<Esc>` (blink `cancel`
+in this keymap) hides a menu before `<CR>`, and closers queued by mini.pairs/autotag are deleted
+before a line break. Cmdline searches delete the closer mini.pairs adds there too.
+
+Runs on macOS too: `render.py` finds JetBrains Mono under `~/Library/Fonts` (or Menlo).
+
+Never run two suites at once on an old checkout: before 2026-12-03 `Nvim.close()` used
+`pkill -f 'listen <sock>'`, which also matched the tmux SERVER (it keeps the command line of the
+session that started it) and killed every other session on it.
 
 Use it after `:Lazy update`, and after unpinning nvim-dap or nvim-dap-ui: a green run covers
 every row of the "Upstream internals" table in `lua/debugging/README.md` that has a scenario.
