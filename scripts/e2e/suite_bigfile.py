@@ -356,9 +356,12 @@ def diagnostics(c, k, t):
         no_errors(c, n)
         return
     n.keys("gg", settle=0.2)
-    n.keys("]d", settle=0.5)
+    n.keys("]d", settle=0.05)
+    t1 = time.time()
+    while time.time() - t1 < 3 and n.lua("return vim.fn.line('.')") == 1:
+        time.sleep(0.05)
     ln = n.lua("return vim.fn.line('.')")
-    c.check(ln > 1, "]d jumps to a diagnostic", ln)
+    c.check(ln > 1, "]d jumps to a diagnostic", (ln, n.lua("return vim.tbl_map(function(d) return d.lnum + 1 end, vim.diagnostic.get(0))")))
     n.keys("<leader>cd", settle=0.6)
     fl = n.lua("return #vim.tbl_filter(function(w) return vim.api.nvim_win_get_config(w).relative ~= '' end, vim.api.nvim_list_wins())")
     c.check(fl >= 1, "<leader>cd opens the diagnostic float", fl)
@@ -379,9 +382,16 @@ def buffers(c):
     names = [os.path.basename(T[k]["file"]) for k in TARGETS]
     c.check(all(x in top for x in names), "bufferline lists all four files", top)
     seen = []
+    cur = n.lua("return vim.api.nvim_buf_get_name(0)")
     for _ in range(len(TARGETS)):
-        n.keys("L", settle=0.4)  # <S-l>: next buffer
-        seen.append(os.path.basename(n.lua("return vim.api.nvim_buf_get_name(0)")))
+        n.keys("L", settle=0.05)  # <S-l>: next buffer
+        # Wait for the switch instead of a fixed 0.4 s: the first switch to the 11.5k-line
+        # App.tsx parses for ~0.3 s, and a fixed sleep read the old name (2026-12-03, 1 in 3).
+        t1 = time.time()
+        while time.time() - t1 < 3 and n.lua("return vim.api.nvim_buf_get_name(0)") == cur:
+            time.sleep(0.05)
+        cur = n.lua("return vim.api.nvim_buf_get_name(0)")
+        seen.append(os.path.basename(cur))
     c.check(sorted(set(seen)) == sorted(names), "<S-l> cycles through every buffer", seen)
     c.shot("buffers")
     no_errors(c, n)

@@ -2,6 +2,7 @@
 import json, os, re, subprocess, sys, time
 
 from dapkit import *  # noqa
+from nvh import TMUX, sh
 from runner import test, run_all
 
 FX = os.environ.get("E2E_FX", "/tmp/nvim-e2e-fx")
@@ -22,7 +23,48 @@ def node_procs():
 def launch(c, cwd, file):
     clean_bp_store()
     c.n = open_nvim(cwd, [file])
+    # nvim-dap is lazy: the first <leader>dd in a JS/TS/Python buffer loads it, and keys
+    # typed under ~100 ms apart can be lost while it loads (F-BPFIRST, measured 2026-12-03).
+    # The harness types the whole key at once, so load it first here; `node/first-breakpoint-
+    # press` tests that first press on its own.
+    c.n.lua("require('lazy').load({ plugins = { 'nvim-dap' } })")
     return c.n
+
+
+def bp_count(n):
+    return n.lua("return package.loaded['dap.breakpoints'] and "
+                 "#(require('dap.breakpoints').get()[vim.api.nvim_get_current_buf()] or {}) or 0")
+
+
+def wait_bp(n, want, timeout=3):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if bp_count(n) == want:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@test("node/first-breakpoint-press")
+def _(c):
+    """The FIRST <leader>dd in a session, when it has to load nvim-dap (F-BPFIRST).
+
+    Measured 2026-12-03: 10/10 with keys 100 ms apart; with faster keys it is intermittent
+    and depends on how soon after opening the file the key arrives (0/10 all-at-once ~1.3 s
+    after open, 2-3/5 at 10-50 ms, 3/3 all-at-once in a later run). Once nvim-dap is loaded,
+    fast presses worked 20/20. Too timing-dependent for a stable [known] check, so only the
+    human-pace press is asserted here.
+    """
+    clean_bp_store()
+    n = c.n = open_nvim(NODE, ["src/index.js"])
+    c.check(not n.lua("return package.loaded['dap'] ~= nil"), "nvim-dap not loaded before the first press")
+    n.keys(":4<CR>")
+    # One literal key per send-keys call, so the gap is real. (Importing suite_realdev's `lit`
+    # here would also register that suite's scenarios with the runner.)
+    for ch in " dd":
+        sh(TMUX + ["send-keys", "-t", n.name, "-l", "--", ch])
+        time.sleep(0.1)
+    c.check(wait_bp(n, 1), "first <leader>dd sets a breakpoint (keys 100 ms apart)")
 
 
 @test("node/launch-file-step-exit")

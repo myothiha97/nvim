@@ -7,7 +7,7 @@
 - Assertions read state over the --listen socket with a watchdog timeout.
 - Waits poll a condition; no fixed sleeps except tiny settle delays.
 """
-import os, re, subprocess, threading, time, json, uuid
+import os, re, shlex, subprocess, threading, time, json, uuid
 
 import pynvim
 
@@ -33,6 +33,32 @@ class Timeout(Exception):
     pass
 
 
+def _terminal_path():
+    """PATH as the user's interactive shell builds it, followed by the harness's own.
+
+    tmux starts Neovim through a NON-interactive shell, which skips ~/.zshrc. On the
+    2026-12-03 Mac that meant Volta's default Node 18 instead of the Node 22 nvm puts first
+    in every real terminal, and js-debug-adapter (needs Node 20+) crashed on start: every
+    Node debugger scenario failed with ECONNREFUSED. Neovim opened from a terminal sees
+    the interactive PATH, so that is what the tests must see too. The harness's own PATH
+    goes last so tools it adds (a scratch `tsx`) are still found.
+    """
+    shell = os.environ.get("SHELL")
+    if shell:
+        try:
+            out = subprocess.run([shell, "-ic", 'printf "\\n%s" "$PATH"'], capture_output=True,
+                                 text=True, timeout=15, stdin=subprocess.DEVNULL).stdout
+            last = out.rstrip("\n").rsplit("\n", 1)[-1]
+            if last:
+                return last + ":" + os.environ.get("PATH", "")
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return os.environ.get("PATH", "")
+
+
+TERMINAL_PATH = _terminal_path()
+
+
 class Nvim:
     def __init__(self, cwd, args=(), cols=200, rows=50, name=None, env=None):
         self.name = name or "nv" + uuid.uuid4().hex[:6]
@@ -40,8 +66,12 @@ class Nvim:
         self.cols, self.rows = cols, rows
         if os.path.exists(self.sock):
             os.remove(self.sock)
-        envs = " ".join(f"{k}={v}" for k, v in (env or {}).items())
-        cmd = f"env TERM=tmux-256color COLORTERM=truecolor {envs} nvim --listen {self.sock} " + " ".join(args)
+        env = {"PATH": TERMINAL_PATH, **(env or {})}
+        envs = " ".join(f"{k}={shlex.quote(v)}" for k, v in env.items())
+        # Each arg is quoted: tmux runs this through a shell, and an unquoted `-c "let x = 0"`
+        # reached Neovim as `-c let` plus three file names (broke NEG=noformat, 2026-12-03).
+        cmd = f"env TERM=tmux-256color COLORTERM=truecolor {envs} nvim --listen {self.sock} " + " ".join(
+            shlex.quote(str(a)) for a in args)
         sh(TMUX + ["kill-session", "-t", self.name])
         r = sh(TMUX + ["new-session", "-d", "-s", self.name, "-x", str(cols), "-y", str(rows), "-c", cwd, cmd])
         assert r.returncode == 0, r.stderr
@@ -106,7 +136,7 @@ class Nvim:
             elif part.startswith("<") and part.endswith(">") and len(part) > 2:
                 raise ValueError("unknown key " + part)
             else:
-                sh(TMUX + ["send-keys", "-t", self.name, "-l", tmux_literal(part)])
+                sh(TMUX + ["send-keys", "-t", self.name, "-l", "--", tmux_literal(part)])
         time.sleep(settle)
 
     def mouse(self, row, col, button="left", action="click", mods=0, settle=0.15):
@@ -202,7 +232,10 @@ class Nvim:
                     if int(pp) in kids and int(p_) not in kids:
                         kids.add(int(p_)); changed = True
             sh(["bash", "-c", "kill -9 " + " ".join(map(str, kids)) + " 2>/dev/null; true"])
-        sh(["bash", "-c", f"pkill -9 -f 'listen {self.sock}'"])
+        # Anchored on the nvim binary: the tmux SERVER process keeps the command line of the
+        # session that started it (`tmux -L e2e new-session ... nvim --listen <sock>`), so a bare
+        # `listen <sock>` pattern also killed the server, and with it every other session on it.
+        sh(["bash", "-c", f"pkill -9 -f '(^|/)nvim --listen {self.sock}'"])
 
 
 def reset_fixture(cwd, file):

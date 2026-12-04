@@ -3,14 +3,33 @@ import sys
 import pyte
 from PIL import Image, ImageDraw, ImageFont
 
-FONT = "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf"
-BOLD = "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Bold.ttf"
-FALLBACK = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf"
+import os
+
 SIZE = 15
 
-_f = ImageFont.truetype(FONT, SIZE)
-_fb = ImageFont.truetype(BOLD, SIZE)
-_ff = ImageFont.truetype(FALLBACK, SIZE)
+
+def _font(*paths):
+    """First font file that exists. The Linux sandbox and macOS keep fonts in different places,
+    and a missing file used to crash every suite at import time, before a single test ran."""
+    for p in paths:
+        p = os.path.expanduser(p)
+        if os.path.exists(p):
+            return ImageFont.truetype(p, SIZE)
+    return ImageFont.load_default(SIZE)
+
+
+_f = _font(
+    "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf",
+    "~/Library/Fonts/JetBrainsMonoNerdFont-Regular.ttf",
+    "/System/Library/Fonts/Menlo.ttc",
+)
+_fb = _font(
+    "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Bold.ttf",
+    "~/Library/Fonts/JetBrainsMonoNerdFont-Bold.ttf",
+    "~/Library/Fonts/JetBrainsMonoNerdFont-Regular.ttf",
+    "/System/Library/Fonts/Menlo.ttc",
+)
+_ff = _font("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", "/System/Library/Fonts/Menlo.ttc")
 CW = int(_f.getlength("M"))
 CH = SIZE + 5
 
