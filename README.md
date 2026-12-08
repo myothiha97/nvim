@@ -4,8 +4,7 @@
 
 **An IDE layer built in Lua on top of [LazyVim](https://github.com/LazyVim/LazyVim).**
 
-_Debugger, test runner, database client, structure view and AI next edits in one terminal editor.
-Built to do the job of a full GUI IDE on large production codebases._
+_Debugger, test runner, database client, structure view and AI next edits in one terminal editor._
 
 `~50ms cold start` · `Go · TypeScript/Node · Python · C#` · `Neovim 0.12+` · `pinned plugins`
 
@@ -15,39 +14,28 @@ Built to do the job of a full GUI IDE on large production codebases._
 
 ## Why a PDE, not a dotfile
 
-This started as a LazyVim config. It has grown into roughly 22,000 lines of Lua
-under `lua/`, including a ~3,000-line debugger GUI and ~2,500 lines of test
-tooling, plus written rules, maintenance guides and design notes for every
-non-obvious decision. LazyVim is the base layer and plugin manager; the IDE
-layer on top is built here.
+LazyVim is the base and plugin manager. On top of it sit ~25,000 lines of Lua:
+a custom debugger GUI, test tooling, and design notes for every non-obvious
+decision.
 
-The target is IDE parity for professional work: the full
-**edit → navigate → test → debug → inspect** loop that popular GUI IDEs
-give you, without leaving the terminal and without giving up Neovim's
-speed. Go comes first, TypeScript/Node second; Python and C# are supported.
+The goal is the full **edit → navigate → test → debug → inspect** loop of a GUI
+IDE, inside the terminal, at Neovim's speed. Go first, TypeScript/Node second,
+Python and C# supported.
 
 ### Why not just use an IDE?
 
-Because adding IDE features here does not cost what makes Neovim worth using:
-**it is still keyboard-driven at its core.** Every feature here (stepping
-through a debugger, rerunning failed tests, browsing test history, opening the
-structure view, querying a database, accepting an AI edit) has a key, and is
-operated with the same modal editing, motions, text objects, registers and
-macros as the code itself. Your hands never have to leave the keyboard.
+Because every feature here is still **keyboard-driven**. The debugger, test
+results, structure view, database and AI edits all have keys, and work with the
+same motions, registers and macros as your code. The mouse works too, but it is
+optional.
 
-Mouse support exists (clicking the gutter, right-click menus, double-click to
-expand panels), but it is an optional layer on top, never the only way in.
-
-What that buys over a GUI IDE:
-
-- **One editing model everywhere.** Panels, pickers and file trees are buffers,
-  so the motions you use for code also work in the debugger, test results and
-  file browser. No Vim-emulation plugin with gaps.
-- **Speed.** ~50 ms to start, and nothing heavy runs until you use it.
-- **Full ownership.** Every behaviour is Lua in this repo: readable, changeable,
-  and documented where it is non-obvious, instead of a settings screen.
-- **Lives in the terminal.** It runs alongside tmux, shells and CLI agents,
-  locally or over SSH.
+- **One editing model everywhere.** Panels and file trees are buffers, so your
+  motions work in them too. No Vim-emulation gaps.
+- **Speed.** ~50 ms to start. Heavy tools load only when used.
+- **Full ownership.** Every behaviour is readable Lua in this repo, not a
+  settings screen.
+- **Terminal-native.** Runs beside tmux, shells and CLI agents, locally or over
+  SSH.
 
 ---
 
@@ -55,163 +43,141 @@ What that buys over a GUI IDE:
 
 ### 🐞 Debugger: `lua/debugging/`
 
-One debugging workflow for **Go** (Delve), **Node/JS/TS** (js-debug),
-**Python** (debugpy) and **C#** (easy-dotnet, native arm64 netcoredbg), on
-nvim-dap + nvim-dap-ui with a custom GUI:
+**Go** (Delve), **Node/JS/TS** (js-debug), **Python** (debugpy) and **C#**
+(easy-dotnet, native arm64 netcoredbg) on nvim-dap, with a custom GUI:
 
-- VS Code-style control bar: Continue/Pause · Step Over · Step Into · Step Out ·
-  Restart · Stop, then Run Again with the exit code once the program ends.
-- A stable layout: the console tray opens on start, Variables and Call Stack
-  (goroutines) open on the first stop, and nothing moves after that.
-- Click the gutter to toggle a breakpoint. Conditions, hit counts, log points
-  and function breakpoints persist per project.
-- A right-click menu that adapts to the debugger state, value-on-hover while
-  stopped, copy value, and adapter-driven completion in the debug REPL.
-- Launch helpers: npm scripts and attach to `9229` (Node), `python -m` and
-  Django `runserver` (Python), `launchSettings.json` profiles (.NET), and
-  Debug Test from the test runner.
+- VS Code-style control bar, with Run Again and the exit code when the program ends.
+- A stable layout: the console opens on start, Variables and Call Stack on the
+  first stop, then nothing moves.
+- Click the gutter for breakpoints. Conditions, hit counts, log points and
+  function breakpoints persist per project.
+- State-aware right-click menu, value on hover, copy value, and REPL completion.
+- Launch helpers: npm scripts, attach to `9229`, `python -m`, Django, .NET
+  launch profiles, and Debug Test from the test runner.
 
 Reference: [`lua/debugging/README.md`](lua/debugging/README.md) ·
 upkeep: [`lua/debugging/MAINTENANCE.md`](lua/debugging/MAINTENANCE.md)
 
 ### 🧪 Test runner and coverage: `lua/testing/`
 
-neotest for **Go**, **Vitest**, **Jest**, **pytest** and **.NET**, extended with:
+neotest for **Go**, **Vitest**, **Jest**, **pytest** and **.NET**, plus:
 
-- Pass/fail marks at the end of the test line (no gutter signs).
-- A JetBrains-style **Test Results panel**: newest run on top, failures with
-  their got/want output, per-test durations, mouse support.
-- Rerun failed, **test history** across sessions per project, and jump
-  test ⇄ implementation.
-- **Coverage** in the gutter, read from your runner's own report.
-- **Project test settings**: env from `.env.test` / `.envrc`, the Jest/Vitest
-  command from `package.json`, and `go test` flags from a Makefile, Taskfile or
-  justfile, so tests run with the project's own setup.
+- Pass/fail marks at the end of the test line.
+- A JetBrains-style **Test Results panel** with failure output and durations.
+- Rerun failed, per-project **test history**, and jump test ⇄ implementation.
+- **Coverage** in the gutter, from your runner's own report.
+- **Project settings** picked up automatically: `.env.test` / `.envrc`, the
+  Jest/Vitest command from `package.json`, and `go test` flags from a Makefile,
+  Taskfile or justfile.
 
 Guide: [`docs/advance-features/testing/neotest-guide.md`](docs/advance-features/testing/neotest-guide.md)
 
 ### 🧠 Code intelligence
 
-- LSP per language (see [Language Support](#language-support)), tuned for big
-  repos: dependency files join the running gopls, `$HOME/.git` is never taken as
-  a workspace root, edits are debounced at 200 ms, and tsserver's heap is capped.
-- **blink.cmp** completion: LSP, local snippets, path and buffer, plus dadbod in
-  SQL buffers and adapter completion in the debug REPL.
-- Docs on mouse hover, inlay hints trimmed to parameter names, error-only inline
-  diagnostics, and `<leader>cL` to restart LSP without losing unsaved edits.
-- Format on save through **conform.nvim** (prettierd, goimports/gofumpt, shfmt).
+- LSP per language, tuned for big repos: 200 ms edit debounce, capped tsserver
+  heap, and `$HOME/.git` never used as a workspace root.
+- **blink.cmp** completion: LSP, snippets, path and buffer.
+- Hover docs, inlay hints for parameter names only, error-only inline
+  diagnostics, and `<leader>cL` to restart LSP without losing edits.
+- Format on save with **conform.nvim**.
 
 ### 🧭 Navigation, structure and search
 
-- **Structure view** (`<leader>cs`): an aerial pane with JetBrains-style kind
-  icons and colours, Go methods nested under their types, and React-aware rows
-  in JSX/TSX. It runs only while the pane is open.
-- **Snacks picker**: smart finder, files, grep and LSP symbols. **Snacks
-  explorer** as a tree sidebar, and **oil.nvim** to rename, create and delete
-  files by editing a buffer.
-- **grug-far** for project search-and-replace, **Trouble** for quickfix views,
-  quickfix marks that survive restarts, and treesitter textobjects.
+- **Structure view** (`<leader>cs`): aerial with JetBrains-style icons, Go
+  methods nested under types, React-aware rows. Runs only while open.
+- **Snacks picker** for files, grep and symbols, **Snacks explorer** as a tree
+  sidebar, and **oil.nvim** to manage files by editing a buffer.
+- **grug-far** search-and-replace, **Trouble** quickfix views, quickfix marks
+  that survive restarts, and treesitter textobjects.
 
 ### 🗄️ Database
 
-vim-dadbod UI on `<leader>D`, with SQL completion in SQL buffers only. Nothing
-loads until you open it.
+vim-dadbod UI on `<leader>D`, with SQL completion. Loads only when opened.
 
 ### 🤖 AI in the editor
 
-- **copilot.lua** ghost text and **copilot-lsp** next edit suggestions
-  (`<Tab>` jumps to and applies multi-line edits).
-- **cursortab**: Cursor-Tab-style next edits on hosted Mercury or a local
-  Zeta-2.1 model.
-- A **prompt-copy system** (`<leader>ac…`) that copies context-aware prompts
-  (commit, codebase analysis, explain, refactor, review) for an external CLI agent.
+- **copilot.lua** ghost text and **copilot-lsp** next edit suggestions (`<Tab>`
+  applies multi-line edits).
+- **cursortab**: Cursor-Tab-style next edits on hosted Mercury or local Zeta-2.1.
+- **CodeCompanion** inline ask and chat, backed by Claude Code.
+- A **prompt-copy system** (`<leader>ac…`) for external CLI agents.
 
-All AI features are off until toggled and load on first use.
+Everything AI loads on first use.
 
 ### 🔀 Git and editing
 
-- gitsigns hunks, diffview and compact or full blame floats, plus `gn` / `gN`
-  to jump between changed files.
-- Markdown rendered in the buffer, async folding (nvim-ufo), multi-cursor,
-  surround, and VSCode-format snippets.
+- gitsigns hunks, diffview, blame floats, and `gn` / `gN` between changed files.
+- In-buffer Markdown rendering, async folding, multi-cursor, surround and
+  VSCode-format snippets.
 
 ---
 
 ## Engineering principles
 
-One rule governs everything here: **nothing expensive runs on the hot path.**
-A feature earns its place only if it costs effectively `0ms` per keystroke,
-cursor move and redraw. The debugger, test runner, database UI and AI tools
-load only when first used, so a session that never touches them pays nothing.
+One rule: **nothing expensive runs on the hot path.** A feature must cost
+effectively `0ms` per keystroke, cursor move and redraw. Heavy tools load on
+first use, so an unused feature costs nothing.
 
-The rules are enforced, not just intended: plugin versions are pinned and
-`:Lazy update/sync/restore` is blocked at the Lua level, every change is
-reviewed for performance before it is committed, and known caveats are marked
-in code comments where they live.
+The rules are enforced: plugin versions are pinned, `:Lazy update/sync/restore`
+is blocked in Lua, and every change gets a performance review before commit.
 
-> See [`rules.md`](rules.md) for the discipline rules,
-> [`notes/safe-config-editing-guide.md`](notes/safe-config-editing-guide.md) for
-> the performance rules every change is held to, and
-> [`docs/maintenance/config-maintenance-guide.md`](docs/maintenance/config-maintenance-guide.md)
-> for keeping the whole thing healthy.
+> Rules: [`rules.md`](rules.md) · performance:
+> [`notes/safe-config-editing-guide.md`](notes/safe-config-editing-guide.md) ·
+> upkeep: [`docs/maintenance/config-maintenance-guide.md`](docs/maintenance/config-maintenance-guide.md)
 
-> **For Claude Code / AI agents:** read [`rules.md`](rules.md) **first**, before
-> proposing or making any change, then [`docs/CLAUDE.md`](docs/CLAUDE.md). The
-> config freeze is suspended while IDE-parity work continues (see the note in
-> `rules.md`); the performance rules still apply.
+> **For Claude Code / AI agents:** read [`rules.md`](rules.md) first, then
+> [`docs/CLAUDE.md`](docs/CLAUDE.md), before changing anything.
 
 ---
 
 ## Under the hood
 
-| Category         | Plugin                                                                                                                                             |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Completion**   | blink.cmp: LSP · local snippets · path · buffer (+ dadbod in SQL, adapter completion in the debug REPL)                                            |
-| **AI**           | copilot.lua + copilot-lsp (NES) · cursortab.nvim (Mercury / Zeta-2.1) · prompt-copy system · CodeCompanion chat on Claude Code                     |
-| **Debugging**    | nvim-dap + nvim-dap-ui with a custom GUI in `lua/debugging/` · Delve · js-debug · debugpy · easy-dotnet (native arm64 netcoredbg)                   |
-| **Testing**      | neotest (golang · vitest · jest · python · easy-dotnet) + custom panel, history and marks in `lua/testing/` · nvim-coverage                         |
-| **Database**     | vim-dadbod · vim-dadbod-ui · vim-dadbod-completion                                                                                                 |
-| **File nav**     | oil.nvim (`<leader>e`, owns netrw) · Snacks: picker · explorer (`<leader>r` sidebar) · dashboard · terminal                                         |
-| **Code nav**     | aerial (structure view) · Snacks LSP symbol picker · Trouble (quickfix views) · treesitter textobjects                                             |
-| **Git**          | gitsigns (hunks) + diffview.nvim + custom blame floats                                                                                             |
-| **Search**       | grug-far: project/file search-replace and rename                                                                                                   |
-| **Multi-cursor** | vim-visual-multi                                                                                                                                   |
-| **Folding**      | nvim-ufo: treesitter + indent, async                                                                                                               |
-| **Formatting**   | conform.nvim: prettierd for web/JSON/Markdown, goimports/gofumpt for Go, shfmt for shell, mbake for Makefiles                                      |
-| **Markdown**     | render-markdown.nvim (`.md` files and LSP hovers) · Obsidian on `<leader>ui` · markdown-preview.nvim (`:MarkdownPreview`)                          |
-| **UI**           | lualine · bufferline · noice (cmdline only) · fidget · which-key                                                                                   |
-| **Theme**        | solarized-osaka, customized. `solarized-osaka-custom-latest` is the live build; see [Theme](#theme).                                              |
+| Category         | Plugin                                                                                                     |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Completion**   | blink.cmp: LSP · snippets · path · buffer (+ dadbod in SQL, debug REPL)                                    |
+| **AI**           | copilot.lua + copilot-lsp (NES) · cursortab.nvim · CodeCompanion on Claude Code · prompt-copy system       |
+| **Debugging**    | nvim-dap + nvim-dap-ui, custom GUI in `lua/debugging/` · Delve · js-debug · debugpy · easy-dotnet          |
+| **Testing**      | neotest (golang · vitest · jest · python · easy-dotnet) + custom panel and history · nvim-coverage         |
+| **Database**     | vim-dadbod · vim-dadbod-ui · vim-dadbod-completion                                                         |
+| **File nav**     | oil.nvim (`<leader>e`) · Snacks picker · explorer (`<leader>r`) · dashboard · terminal                     |
+| **Code nav**     | aerial · Snacks LSP symbols · Trouble · treesitter textobjects                                             |
+| **Git**          | gitsigns · diffview.nvim · custom blame floats                                                             |
+| **Search**       | grug-far                                                                                                   |
+| **Multi-cursor** | vim-visual-multi                                                                                           |
+| **Folding**      | nvim-ufo (treesitter + indent, async)                                                                      |
+| **Formatting**   | conform.nvim: prettierd · goimports/gofumpt · shfmt · mbake                                                |
+| **Markdown**     | render-markdown.nvim · Obsidian (`<leader>ui`) · markdown-preview.nvim                                     |
+| **UI**           | lualine · bufferline · noice (cmdline only) · fidget · which-key                                           |
+| **Theme**        | solarized-osaka, customized (see [Theme](#theme))                                                          |
 
 ---
 
 ## Language Support
 
-| Language           | Status       | Notes                                                                                                                       |
-| ------------------ | ------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| TypeScript / React | Daily driver | `vtsls`, package JSON auto-imports off, tsserver heap cap `3072`; js-debug; Vitest and Jest tests                           |
-| Go                 | Daily driver | `gopls`, `goimports`, `gofumpt`; Delve; neotest-golang; roots guarded to `go.mod` / `go.work`              |
-| Python             | Enabled      | `basedpyright` + `ruff`, `openFilesOnly` diagnostics; debugpy; pytest; `venv-selector.nvim` lazy on Python                  |
-| C# / .NET          | Enabled      | easy-dotnet.nvim: Roslyn LSP, build-then-debug with launch profiles, xUnit / NUnit / MSTest. Loads only in .NET buffers     |
-| SQL                | Enabled      | dadbod completion in SQL buffers only                                                                                       |
-| JSON               | Enabled      | LazyVim JSON extra + `prettierd`                                                                                            |
-| YAML               | Enabled      | `yamlls`                                                                                                                    |
-| Docker             | Enabled      | `dockerls`: `Dockerfile` / compose                                                                                          |
-| Terraform          | Enabled      | `terraform-ls`                                                                                                              |
-| Helm               | Enabled      | `helm-ls`: chart templates and `values.yaml`                                                                                |
-| Shell              | Enabled      | `shfmt` formatting                                                                                                          |
-| Rust               | Deferred     | Lazy extra is installed but filetype-gated; no runtime cost until opening Rust/Cargo files                                  |
+| Language           | Status       | Notes                                                                    |
+| ------------------ | ------------ | ------------------------------------------------------------------------ |
+| TypeScript / React | Daily driver | `vtsls`, tsserver heap `3072`; js-debug; Vitest and Jest                 |
+| Go                 | Daily driver | `gopls`, `goimports`, `gofumpt`; Delve; neotest-golang                   |
+| Python             | Enabled      | `basedpyright` + `ruff`; debugpy; pytest; `venv-selector.nvim`           |
+| C# / .NET          | Enabled      | easy-dotnet.nvim: Roslyn LSP, launch profiles, xUnit / NUnit / MSTest    |
+| SQL                | Enabled      | dadbod completion                                                        |
+| JSON               | Enabled      | LazyVim JSON extra + `prettierd`                                         |
+| YAML               | Enabled      | `yamlls`                                                                 |
+| Docker             | Enabled      | `dockerls`                                                               |
+| Terraform          | Enabled      | `terraform-ls`                                                           |
+| Helm               | Enabled      | `helm-ls`                                                                |
+| Shell              | Enabled      | `shfmt`                                                                  |
+| Rust               | Deferred     | Installed, but loads only on Rust/Cargo files                            |
 
-Python and Go root detection intentionally avoids treating `$HOME/.git` as a
-workspace. Loose files fall back to their own directory instead of making the
-language server scan the whole home directory. Go stdlib and module-cache files
-join the running gopls instead of starting a new one.
+Go and Python never treat `$HOME/.git` as a workspace, so loose files do not
+trigger a home-directory scan. Go stdlib and module-cache files reuse the running
+gopls.
 
 ---
 
 ## Key Bindings
 
-> Leader is `<Space>`. `<M-…>` keys are sent by the terminal (Ghostty) from the
-> macOS Cmd/Option layer.
+> Leader is `<Space>`. `<M-…>` keys come from Ghostty's macOS Cmd/Option layer.
 
 <details open>
 <summary><b>Navigation &amp; search</b></summary>
@@ -251,8 +217,8 @@ join the running gopls instead of starting a new one.
 
 </details>
 
-> Workflow guide: [`notes/reading-codebases-with-neovim.md`](notes/reading-codebases-with-neovim.md)
-> walks through navigating an unfamiliar codebase with these tools.
+> Guide: [`notes/reading-codebases-with-neovim.md`](notes/reading-codebases-with-neovim.md)
+> (reading an unfamiliar codebase with these tools).
 
 <details>
 <summary><b>Editing</b></summary>
@@ -265,8 +231,8 @@ join the running gopls instead of starting a new one.
 | `ys` · `ds` · `cs` · `s` (visual) | Surround                                              |
 | `zm` · `zn`                 | Toggle all folds: keep current open · fold all              |
 | `zR` · `zM` · `zv`          | Open all · close all · toggle function folds                |
-| `<leader>uh` · `<leader>ui` | Markdown: raw ⇄ rendered · open in Obsidian                 |
-| `<leader>uh`                | Inlay hints on / off (in any non-markdown buffer)           |
+| `<leader>uh`                | Markdown: raw ⇄ rendered · elsewhere: inlay hints on / off  |
+| `<leader>ui`                | Open Markdown in Obsidian                                   |
 | `K` · `<M-i>`               | Hover docs · signature help                                 |
 
 </details>
@@ -335,6 +301,9 @@ Full reference: [`lua/debugging/README.md`](lua/debugging/README.md).
 | `<leader>acs` · `acd` (visual) | Prompt: explain symbol · explain selection                               |
 | `<leader>acf` · `acr`          | Prompt: refactor · pre-commit review                                     |
 | `<leader>aci`                  | Prompt: interactive picker (template or freeform + one-off instruction)  |
+| `<leader>ai`                   | CodeCompanion inline ask (line / selection)                              |
+| `<leader>aa` · `<leader>af`    | CodeCompanion chat: agentic · plain                                      |
+| `<leader>ae`                   | Add line / selection to chat                                             |
 
 </details>
 
@@ -381,75 +350,68 @@ Full reference: [`lua/debugging/README.md`](lua/debugging/README.md).
 
 ## Performance
 
-The whole point. What is tuned, and what is off on purpose.
+Every setting below exists to keep keystrokes and redraws cheap.
 
 **Killed on the hot path**
 
-- `matchparen` disabled: no per-cursor-move highlight scan
-- Snacks `words` · `scope` · `indent` · `scroll` · `animate` all off
-- treesitter-context off; treesitter stays on up to snacks' bigfile cutoff (1.5MB); see `notes/large-file-performance.md`
-- LSP semantic tokens · `document_color` off; inlay hints on, trimmed to parameter names
-  (`<leader>uh` toggles); `update_in_insert = false`;
-  inline virtual text for errors only
-- lualine statusline throttled to 400ms (tabline/winbar 1000ms); git-diff component removed
-- LSP `debounce_text_changes = 200ms` applied globally through `vim.lsp.config("*", ...)`
-- Python/Go LSP roots guard against `$HOME/.git` workspace scans
-- noice restricted to the cmdline popup; python/ruby/perl/node providers disabled
-- aerial runs only while its pane (or the opt-in breadcrumb) is visible
-- Copilot, cursortab, neotest, nvim-dap, dadbod and easy-dotnet load on first use
-  (key, command or filetype), so a session that never touches them pays nothing
+- `matchparen` off
+- Snacks `words` · `scope` · `indent` · `scroll` · `animate` off
+- treesitter-context off; treesitter stays on up to 1.5MB (see `notes/large-file-performance.md`)
+- LSP semantic tokens and `document_color` off; no diagnostics in insert mode;
+  inline text for errors only
+- lualine refresh throttled to 400ms (tabline/winbar 1000ms), no git-diff component
+- LSP `debounce_text_changes = 200ms` for every server
+- noice limited to the cmdline; python/ruby/perl/node providers off
+- aerial runs only while visible
+- Copilot, cursortab, CodeCompanion, neotest, nvim-dap, dadbod and easy-dotnet
+  load on first use
 
 **Disabled by decision** (do not re-add without a reason):
 
-> flash · harpoon · spectre · avante · sidekick · codecompanion ·
-> telescope · treesitter-context · nvim-lint · persistence · mini.\* · friendly-snippets
+> flash · harpoon · spectre · avante · sidekick · telescope ·
+> treesitter-context · nvim-lint · persistence · mini.\* · friendly-snippets
 
-**Accepted on purpose**: bufferline is on by choice, at a measured ~1.4 ms per
-keystroke with 5 buffers open. Its `ENABLED` flag in `lua/plugins/bufferline.lua`
-is the only switch.
+**Accepted on purpose**: bufferline, at ~1.4 ms per keystroke with 5 buffers.
+Toggle it with `ENABLED` in `lua/plugins/bufferline.lua`.
 
-**Version freeze**: `:Lazy update/sync/restore` is blocked at the Lua level
+**Version freeze**: `:Lazy update/sync/restore` is blocked
 (`lua/config/lazy-freeze.lua`). Unlock one session with `NVIM_LAZY_UNLOCK=1 nvim`.
-See [`notes/config-freeze-policy.md`](notes/config-freeze-policy.md) for the
-rationale, cadence, and escape hatch.
+Details: [`notes/config-freeze-policy.md`](notes/config-freeze-policy.md).
 
 ---
 
 ## Theme
 
-`solarized-osaka`, opaque, with one file of highlight overrides on top. Upstream
-is one command away (`:colorscheme solarized-osaka-original`), so the difference
-this repo makes is always precise.
+`solarized-osaka` with one file of overrides: transparent in the terminal,
+opaque in Neovide. `:colorscheme solarized-osaka-original` shows upstream for
+comparison.
 
-`custom-latest` in `lua/colorschemes/solarized-osaka/variants.lua` is the only
-authority for what runs. The numbered builds (`-custom-v1` to `-custom-v4`) are
-frozen snapshots kept to compare against. This README deliberately lists no hex
-values, because they drift. Read a live value from a running editor:
+The live build is `custom-latest` in
+`lua/colorschemes/solarized-osaka/variants.lua`; `-custom-v1` to `-custom-v4` are
+frozen snapshots. No hex values here, because they drift. Read one live:
 
 ```vim
 :lua =vim.api.nvim_get_hl(0, { name = "@boolean", link = false })
 ```
 
-The background lives in `lua/config/ui.lua`, together with every value that was
-tried and why it was rejected. `on_colors` reads it and assigns the float,
-sidebar and popup backgrounds from it, so every panel matches the editor.
+The background is set once in `lua/config/ui.lua` and shared by every panel.
 
-Design history and measurements: [`notes/palette-reference.md`](notes/palette-reference.md),
-[`notes/syntax-palette-decisions.md`](notes/syntax-palette-decisions.md) and
-[`notes/string-and-member-colours.md`](notes/string-and-member-colours.md).
-They describe earlier builds; their reasoning still holds, their hex values may not.
+History: [`notes/palette-reference.md`](notes/palette-reference.md),
+[`notes/syntax-palette-decisions.md`](notes/syntax-palette-decisions.md),
+[`notes/string-and-member-colours.md`](notes/string-and-member-colours.md)
+(reasoning still holds, hex values may not).
 
 ---
 
 ## Snippets
 
-VSCode JSON format in `snippets/`, served through blink.cmp's built-in snippet
-provider (not LuaSnip). `package.json` maps each file to its filetype.
+VSCode JSON format in `snippets/`, served by blink.cmp (no LuaSnip).
+`package.json` maps each file to a filetype.
 
-- `snippets/js-ts/es6-javascript.json`: ES6 utilities, console helpers, functions, loops, classes
-- `snippets/js-ts/typescriptreact.json`: React hooks and JSX helpers
-- `snippets/go/go.json`: package/import/function/error/test/http/json helpers
-- `snippets/python/python.json`: imports, functions, classes, dataclasses, TypedDict, pytest helpers
+- `js-ts/es6-javascript.json`: ES6, console, functions, loops, classes
+- `js-ts/typescriptreact.json`: React hooks and JSX
+- `go/go.json`: package, errors, tests, http, json
+- `python/python.json`: functions, classes, dataclasses, TypedDict, pytest
 
 ---
 
@@ -459,43 +421,41 @@ provider (not LuaSnip). `package.json` maps each file to its filetype.
 init.lua            bootstrap
 lua/config/         options · keymaps · autocmds · lazy · lazy-freeze · mouse-hover · ai-prompts · quickfix persistence
 lua/plugins/        one file per plugin (disabled specs kept for reference)
-lua/debugging/      debugger GUI: panels, control bar, menu, breakpoints, per-language files (see its README)
+lua/debugging/      debugger GUI and per-language setup (see its README)
 lua/testing/        test panel, history, marks, coverage, test ⇄ implementation jump
-lua/colorschemes/   active theme (palette.lua = roles, init.lua = groups, variants.lua = builds)
-colors/             one line each: the `:colorscheme` entry points for the builds
+lua/colorschemes/   theme (palette.lua = roles, init.lua = groups, variants.lua = builds)
+colors/             `:colorscheme` entry points for the builds
 after/queries/      treesitter query extensions
-scripts/palette/    measuring tools for the syntax colours (see its README)
+scripts/            palette measuring tools · E2E test harness
 snippets/           VSCode-format snippets
-rules.md            the discipline rules I follow when changing the config
-notes/              guides: safe-editing · freeze policy · maintenance · reading codebases · silent failures · palette
-todos/              backlog, grouped by subject (see todos/README.md)
-docs/               agent instructions (docs/CLAUDE.md is canonical) · advance-features guides · maintenance guide
+rules.md            discipline rules for changing the config
+notes/              guides and design history
+todos/              backlog by subject
+docs/               agent instructions · feature guides · maintenance guide
 ```
 
 ---
 
 ## Documentation
 
-The config documents itself as it grows:
-
-- [`docs/advance-features/INDEX.md`](docs/advance-features/INDEX.md): guides and design reports per feature area (debugging, testing, LSP and search, editing)
-- [`docs/maintenance/config-maintenance-guide.md`](docs/maintenance/config-maintenance-guide.md): how the config is kept healthy over time
-- [`lua/debugging/README.md`](lua/debugging/README.md) and [`MAINTENANCE.md`](lua/debugging/MAINTENANCE.md): the debugger, file by file, and how to fix it after an update
-- [`notes/`](notes/): workflow guides (reading codebases, safe editing, silent failures) and theme history
-- [`todos/`](todos/README.md): the backlog, grouped by subject
+- [`docs/advance-features/INDEX.md`](docs/advance-features/INDEX.md): guides per feature area
+- [`docs/maintenance/config-maintenance-guide.md`](docs/maintenance/config-maintenance-guide.md): keeping the config healthy
+- [`lua/debugging/README.md`](lua/debugging/README.md) · [`MAINTENANCE.md`](lua/debugging/MAINTENANCE.md): the debugger and how to fix it after updates
+- [`notes/`](notes/): workflow guides and theme history
+- [`todos/`](todos/README.md): the backlog
 
 ---
 
 ## Requirements
 
-Neovim **0.12+**, a Nerd Font, `ripgrep` and `fd` (pickers/grep), `prettierd`
-(web formatting, via Mason), and Go/Python tooling installed through Mason for
-the enabled language extras. Optional, only for the features that use them:
+Neovim **0.12+**, a Nerd Font, `ripgrep`, `fd`, and language tools via Mason.
+Optional:
 
-- **Copilot:** a GitHub Copilot subscription. Suggestions stay off until toggled.
-- **cursortab:** `$MERCURY_AI_TOKEN` for Mercury, or a local `llama-server` running Zeta-2.1.
-- **C# / .NET:** the .NET SDK. easy-dotnet installs its own server on first use.
+- **Copilot:** a GitHub Copilot subscription.
+- **cursortab:** `$MERCURY_AI_TOKEN`, or a local `llama-server` with Zeta-2.1.
+- **CodeCompanion:** Claude Code.
+- **C# / .NET:** the .NET SDK.
 - **Markdown:** Obsidian for `<leader>ui`.
 
-Tuned for the [Ghostty](https://ghostty.org) terminal on macOS; works elsewhere,
-but some `<M-…>`/`<D-…>` keymaps assume Ghostty's key encoding.
+Tuned for [Ghostty](https://ghostty.org) on macOS. It works elsewhere, but some
+`<M-…>`/`<D-…>` keys assume Ghostty's key encoding.
