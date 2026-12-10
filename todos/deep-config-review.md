@@ -155,28 +155,27 @@ documented bugs live in that overlap.
 
 **snacks.lua**
 
-- [ ] Disabled sub-modules (347–359): `scroll`, `animate`, `words`, `indent`,
+- [ ] Disabled sub-modules (in `opts`): `scroll`, `animate`, `words`, `indent`,
       `scope`, `dim`. Confirm each is genuinely off; the comments say why each
       one is a hot-path cost.
-- [ ] `picker_scroll` / `explorer_window_keys` (100+): the count handling and
+- [ ] `picker_scroll` / `explorer_window_keys`: the count handling and
       the two-window problem — keys bound on the list are unreachable from the
       input. For every key, ask which window has focus when it is pressed.
-- [ ] `backdrop = false`: these **must stay**. There are three now (462, 524,
-      872); confirm all are still present. This is the snacks transparency mis-detection, not a
+- [ ] `backdrop = false`: these **must stay**. There are three now; confirm all are still present. This is the snacks transparency mis-detection, not a
       preference.
-- [ ] `layout` blocks (~440+, ~870+): check nothing spells out a `box` in a way that drops the
+- [ ] `layout` blocks (the `grep` source layout and the picker-wide layout): check nothing spells out a `box` in a way that drops the
       preset's overrides — a documented silent failure.
 
 **oil.lua**
 
-- [ ] Backdrop lifecycle (88–125): `create_backdrop`/`close_backdrop` and the
+- [ ] Backdrop lifecycle: `create_backdrop`/`close_backdrop` and the
       "never stack two" guard. Trace the interrupted-close path.
-- [ ] `hide_bg_search_highlights` (126) and `saved_winhl` restore — does state
+- [ ] `hide_bg_search_highlights` and `saved_winhl` restore — does state
       survive an abnormal close?
-- [ ] Path label (409–560): `clean_path`, `path_segments`, `segments_width`,
+- [ ] Path label: `clean_path`, `path_segments`, `segments_width`,
       `fit_segments`, `set_oil_winbar`. Width arithmetic on a narrow window and
       on a very deep path.
-- [ ] The `VimEnter` buffer swap for `nvim <dir>` (~855–880).
+- [ ] The `VimEnter` buffer swap for `nvim <dir>` (`VimEnter` autocmd in `oil.lua`).
 - [ ] Confirm nothing per-directory has crept into `float.win_options` — oil
       re-applies that whole table on every navigation.
 

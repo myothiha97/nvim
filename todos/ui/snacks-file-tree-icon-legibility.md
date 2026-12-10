@@ -109,7 +109,7 @@ global, also affects text, but it is one number and instantly reversible.
 `Snacks.explorer.open` -> `Snacks.picker.explorer`, so it runs on the **same
 `explorer` source** and inherits anything set under `picker.sources.explorer`.
 Confirmed by reading the merge order in
-`snacks.nvim/lua/snacks/picker/config/init.lua:60-72`: defaults, user, source,
+`snacks.nvim/lua/snacks/picker/config/init.lua`: defaults, user, source,
 then per-call opts, later winning.
 
 So tree-only UI changes cannot be configuration. `formatters.file.icon_width`

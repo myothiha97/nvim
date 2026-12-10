@@ -22,7 +22,7 @@ Significant effort has already been made to smooth scrolling, but it still falls
   (`math.abs(topline delta) <= 1` -> skipped). That is why <C-e>/<C-y>/wheel never animated. Not fixable from a plugin;
   only a terminal-side change could (see ~/Desktop/projects/ghostty-pixel-scroll/PLAN.md).
 - Suspects for the <C-u>/<C-b> stutter (untested hypotheses):
-  1. `<C-u>zz` / `<C-b>zz` (keymaps.lua ~355/466): two view changes per key; near the top of a file `zz` can't
+  1. `<C-u>zz` / `<C-b>zz` (`keymaps.lua`, the `<C-u>`/`<C-b>` `zz` maps): two view changes per key; near the top of a file `zz` can't
      centre, so the topline barely moves while the cursor jumps, and snacks only animates the topline delta.
   2. snacks moves the cursor every frame (`H` + `|`), so every CursorMoved handler runs ~15-30x per scroll
      (codecompanion tracker, git popup check, Trouble filter when open). Heavier in TSX buffers.

@@ -27,7 +27,7 @@ checkpoint. Zero behaviour change except where a line says otherwise.
 - `theme/rainbow-brackets-and-operator-colours.md`: says plugin file is uncommitted
 - `theme/palette-checkpoint-ideas.md`: parameter is coral now, not `_2` yellow
 - `ui/markdown-preview-improvements.md`: "Until then, run it by hand" line
-- `ui/nvim-smooth-scrolling.md`: `<C-b>` line number moved (~358)
+- `ui/nvim-smooth-scrolling.md`: `<C-b>` line ref replaced by a name (2026-12-10)
 
 ## Trials committed as live: keep or revert
 - `scroll_depth = 1`, mouse hover `DELAY_MS = 1000`, picker `standard` size,

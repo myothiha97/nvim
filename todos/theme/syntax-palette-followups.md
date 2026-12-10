@@ -338,10 +338,10 @@ The colour is byte-identical. The whole 6.9 L\* gap is coverage. That is above t
 
 Contributing causes, both client-side:
 
-- `font-thicken-strength = 140` (`ghostty/config:73`). Ghostty has no built-in
+- `font-thicken-strength = 140` (`ghostty/config`). Ghostty has no built-in
   text gamma boost, so this dial is the entire stroke-weight budget.
 - `font-size = 13` in Ghostty vs `guifont "Maple Mono NF:h14"` in
-  `lua/config/neovide.lua:5`. Neovide had silently been a point larger all along.
+  `lua/config/neovide.lua` (`guifont`). Neovide had silently been a point larger all along.
   14/13 is only +7.7% linear stem width against +27% measured coverage, so size is
   at most a third of it; the rest is Skia applying its own gamma/contrast
   correction to text masks, i.e. the thickening Ghostty makes you dial by hand.

@@ -31,12 +31,12 @@ When a map conflicts with a native binding, choose the *safest* resolution, not 
 
 ## 🟡 Medium
 
-- `<C-i>` / `<Tab>` (insert): `blink-cmp.lua:44` `["<C-i>"] = { "show", "hide" }` has no
+- `<C-i>` / `<Tab>` (insert): `blink-cmp.lua` `["<C-i>"] = { "show", "hide" }` has no
   `"fallback"`. `<Tab>` has its own fallback, but terminal encoding and snippet indentation
   still need an empirical menu-open/menu-closed test before changing this.
 - `<S-h>` / `<S-l>` ✅: LazyVim's buffer maps are deleted in `keymaps.lua`; native `H`/`L`
   are reclaimed. The parked static-tabline experiment must not reintroduce them silently.
-- `<C-j>` (insert): Copilot trigger (`copilot.lua:162`) shadows native newline. Low harm;
+- `<C-j>` (insert): Copilot trigger (`copilot.lua`, insert `<C-j>` map) shadows native newline. Low harm;
   move to `<M-j>` if needed.
 
 ## 🟢 Low / keep as-is
@@ -49,9 +49,9 @@ When a map conflicts with a native binding, choose the *safest* resolution, not 
   code review; special/plugin and floating windows keep native cursor movement.
 
 ## ⚠️ Non-native but real self-collisions (fix in the same pass)
-- ✅ `<leader>m`: Resolved. Quickfix "Add line to Quickfix" (`keymaps.lua:807`) is the
+- ✅ `<leader>m`: Resolved. Quickfix "Add line to Quickfix" (`keymaps.lua`, "Add line to Quickfix" map) is the
   owner. Harpoon is `enabled = false`, so no live clash; a CONFLICT comment at
-  `harpoon.lua:76` flags it to relocate (→ `<leader>ha`) if harpoon is ever re-enabled.
+  `harpoon.lua` flags it to relocate (→ `<leader>ha`) if harpoon is ever re-enabled.
 - ✅ `<M-i>`: verified to exist only in `keymaps.lua`; mouse-hover defines no mapping.
 
 ## Notes

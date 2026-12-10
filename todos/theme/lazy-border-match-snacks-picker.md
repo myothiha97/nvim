@@ -15,20 +15,20 @@ not belong to the set.
 ## Why It Does Not Match Today
 
 lazy.nvim sets only `Normal:LazyNormal` on its window
-(`~/.local/share/nvim/lazy/lazy.nvim/lua/lazy/view/float.lua:185`, v11.17.5). It
+(`~/.local/share/nvim/lazy/lazy.nvim/lua/lazy/view/float.lua`, v11.17.5). It
 never remaps `FloatBorder`, so the border falls through to the global
 `FloatBorder`, which the colorscheme paints orange.
 
-`ui.border = "rounded"` in `lua/config/lazy.lua:42` selects the border SHAPE only.
+`ui.border = "rounded"` in `lua/config/lazy.lua` selects the border SHAPE only.
 It has no say in the color. Changing it does nothing for this.
 
 ## The Shared Ring
 
-`SnacksPickerBorder`. `lua/plugins/oil.lua:619-624` links `OilStartupBorder` to it,
+`SnacksPickerBorder`. `lua/plugins/oil.lua` links `OilStartupBorder` to it,
 as a link rather than a copied hex so it tracks the picker.
 
 CRITICAL DETAIL, already paid for once on 2026-09-19 and recorded in
-`lua/plugins/oil.lua:607-613`: link the WHOLE group, never lift the fg alone.
+`lua/plugins/oil.lua` (comment above the `OilStartupBorder` link): link the WHOLE group, never lift the fg alone.
 `SnacksPickerBorder`'s fg is `#063540`, which against `NormalFloat` (`#001014`) is
 too dark to see. What makes the picker's frame legible is its BACKGROUND sitting
 darker than the surround, not the colored line. Take fg only and the ring vanishes.
@@ -52,7 +52,7 @@ vim.api.nvim_create_autocmd("FileType", {
 
 Roughly six lines. Open questions to settle before writing it for real:
 
-1. ORDERING. lazy sets `winhighlight` at window creation (`float.lua:185`). Confirm
+1. ORDERING. lazy sets `winhighlight` at window creation (`float.lua`). Confirm
    `FileType` fires after that, or the override is silently overwritten.
 2. RE-RENDER. `View:update()` reuses the same window across mode switches (Home,
    Install, Log, and so on). Confirm the override survives, and that `FileType`
@@ -71,11 +71,11 @@ Roughly six lines. Open questions to settle before writing it for real:
   highlights on `ColorScheme`; this needs the same treatment or a link that
   tracks on its own.
 - Test the first-call case where snacks has not defined its groups yet, and give
-  it a role-based fallback the way `oil.lua:621-624` falls back to `delimiter`.
+  it a role-based fallback the way `oil.lua` (the `OilStartupBorder` fallback) falls back to `delimiter`.
 
 ## Related
 
 Seen on the same window the same evening, and not filed: an `E5108` crash from a
 nil `render.locations` when a key is pressed in a Lazy float that never rendered
-(`lazy/view/render.lua:108`). Separate bug, separate fix, no upstream release to
+(`lazy/view/render.lua`, `render.locations`). Separate bug, separate fix, no upstream release to
 pull. Worth triaging together only because both touch this window.
