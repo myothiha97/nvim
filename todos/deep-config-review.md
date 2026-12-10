@@ -2,7 +2,7 @@
 
 **Status: phase 0 done 2026-10-26, including the insert-mode measurement (baseline in `deep-config-review-baseline/`). Phases 1-4 are DEFERRED to the 2026-12-31 checkpoint (decided 2026-10-26: production work starts in November, and findings could not be fixed before then anyway). Run them with Sonnet; use Opus only to verify serious findings.**
 **Plan refreshed 2026-10-24** against the live config: sizes, line ranges, phase 2
-and the skip list were stale (CodeCompanion is now disabled, Copilot is live).
+and the skip list were stale (CodeCompanion and Copilot are both live; see the 2026-12-10 note in phase 2).
 **Estimated: 4 sessions.** Do not try to do it in one.
 
 This is the real review that [`config-audit-2026-09-09.md`](config-audit-2026-09-09.md)
@@ -121,8 +121,9 @@ these** and was only caught by accident.
 
 ### Phase 2 — Copilot, Trouble and git (1 session, ~1,530 lines)
 
-Replaces the old phase 2. CodeCompanion is `enabled = false` since 2026-10-21 and
+Replaces the old phase 2. CodeCompanion was `enabled = false` from 2026-10-21 and
 moved to the skip list; Copilot is live again and was only in the skip list.
+Update 2026-12-10: CodeCompanion is live again (`lua/plugins/codecompanion.lua`), so it belongs in the read, not the skip list.
 
 **`lua/plugins/copilot.lua` (370)** — patches copilot-lsp internals, so read
 `notes/copilot-nes.md` and the Copilot NES section of `CLAUDE.md` first.
@@ -154,28 +155,27 @@ documented bugs live in that overlap.
 
 **snacks.lua**
 
-- [ ] Disabled sub-modules (347–359): `scroll`, `animate`, `words`, `indent`,
+- [ ] Disabled sub-modules (in `opts`): `scroll`, `animate`, `words`, `indent`,
       `scope`, `dim`. Confirm each is genuinely off; the comments say why each
       one is a hot-path cost.
-- [ ] `picker_scroll` / `explorer_window_keys` (100+): the count handling and
+- [ ] `picker_scroll` / `explorer_window_keys`: the count handling and
       the two-window problem — keys bound on the list are unreachable from the
       input. For every key, ask which window has focus when it is pressed.
-- [ ] `backdrop = false`: these **must stay**. There are three now (462, 524,
-      872); confirm all are still present. This is the snacks transparency mis-detection, not a
+- [ ] `backdrop = false`: these **must stay**. There are three now; confirm all are still present. This is the snacks transparency mis-detection, not a
       preference.
-- [ ] `layout` blocks (~440+, ~870+): check nothing spells out a `box` in a way that drops the
+- [ ] `layout` blocks (the `grep` source layout and the picker-wide layout): check nothing spells out a `box` in a way that drops the
       preset's overrides — a documented silent failure.
 
 **oil.lua**
 
-- [ ] Backdrop lifecycle (88–125): `create_backdrop`/`close_backdrop` and the
+- [ ] Backdrop lifecycle: `create_backdrop`/`close_backdrop` and the
       "never stack two" guard. Trace the interrupted-close path.
-- [ ] `hide_bg_search_highlights` (126) and `saved_winhl` restore — does state
+- [ ] `hide_bg_search_highlights` and `saved_winhl` restore — does state
       survive an abnormal close?
-- [ ] Path label (409–560): `clean_path`, `path_segments`, `segments_width`,
+- [ ] Path label: `clean_path`, `path_segments`, `segments_width`,
       `fit_segments`, `set_oil_winbar`. Width arithmetic on a narrow window and
       on a very deep path.
-- [ ] The `VimEnter` buffer swap for `nvim <dir>` (~855–880).
+- [ ] The `VimEnter` buffer swap for `nvim <dir>` (`VimEnter` autocmd in `oil.lua`).
 - [ ] Confirm nothing per-directory has crept into `float.win_options` — oil
       re-applies that whole table on every navigation.
 
@@ -193,7 +193,7 @@ documented bugs live in that overlap.
 - [ ] Not in the 2026-09-09 plan, live since: `lua/plugins/dap.lua` (303),
       `folding.lua` (292), `Grug-far.lua` (187)
 - [ ] Colourscheme (`lua/colorschemes/solarized-osaka/`, ~1,680 lines):
-      **breakage only**, the palette is closed until 2026-12-31. Look for nil
+      **breakage only** (the palette closure was suspended 2026-11-11, but this pass is a review, not colour work). Look for nil
       palette keys, duplicate table keys and dead locals, never colour choices
 - [ ] Cross-file synthesis: the same decision expressed twice and able to drift.
       Known instance to start from — the palette lives in `variants.lua` but is
@@ -209,8 +209,8 @@ documented bugs live in that overlap.
 | `smooth-scroll.lua` | 105 | required by nothing |
 | `*.bak` | — | not loaded |
 | `avante`, `sidekick`, `spectre`, `harpoon`, `flash` | — | `enabled = false` |
-| `bufferline.lua` | — | `local ENABLED = false` |
-| `codecompanion.lua` | 846 | `enabled = false` since 2026-10-21 ("until next year"). `ai-prompts.lua` is NOT skipped: `keymaps.lua` still requires it |
+| `bufferline.lua` | — | `local ENABLED = true` since 2026-11-13 (was false); not skipped |
+| `codecompanion.lua` | 846 | was `enabled = false` from 2026-10-21; LIVE as of 2026-12-10, read it. `ai-prompts.lua` is NOT skipped: `keymaps.lua` still requires it |
 
 Total skipped: roughly 3,050 lines, so the real read is about **11,750 lines**
 (estimate refreshed 2026-10-24; re-count in phase 0).

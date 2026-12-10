@@ -13,7 +13,7 @@ Better readability. Every choice here (bracket colours, operator colours, plugin
 
 ## Trial result (2026-10-21)
 
-`lua/plugins/rainbow-delimiters.lua` (HiPhish/rainbow-delimiters.nvim, untracked, not committed) was tried:
+`lua/plugins/rainbow-delimiters.lua` (HiPhish/rainbow-delimiters.nvim, tracked in git, `enabled = false`) was tried:
 
 - Works: Lua, Go, Python.
 - Broken: JSX and TSX.
@@ -28,4 +28,4 @@ Better readability. Every choice here (bracket colours, operator colours, plugin
 
 ## Blocked by
 
-Palette is closed until 2026-12-31 (`rules.md`). Collect only.
+The palette closure was suspended 2026-11-11 (`rules.md`), so nothing blocks this except taste and the ROI test.

@@ -103,7 +103,7 @@ The snacks explorer has neither property. Measured 2026-08-21:
 | --- | --- | --- |
 | stays open under another picker | needs 2 hacks (cleared `BufLeave` + `WinEnter` watcher) | `auto_close = false` by default, free |
 | remaps `Normal` via `winhighlight` | yes → poisons `Snacks.util.is_transparent()` | no (`NormalFloat:…`), cannot poison |
-| startup (`nvim <dir>`) path | ~60 lines of custom `VimEnter` + oil-buffer swap | `replace_netrw = true`, first-class (`explorer/init.lua:27`) |
+| startup (`nvim <dir>`) path | ~60 lines of custom `VimEnter` + oil-buffer swap | `replace_netrw = true`, first-class (`explorer/init.lua`, `replace_netrw`) |
 | dim behind it | impossible on a transparent theme | not needed |
 
 If this lands, telescope can be removed entirely and the two `backdrop = false`
@@ -114,7 +114,7 @@ lines in `snacks.lua` can go with it.
 Measured with `Snacks.explorer.open({...})` in a real terminal:
 
 - **Flat, per-directory listing** — `tree = false` (honoured at
-  `picker/source/explorer.lua:176,322`); entries came back flat, no tree indent.
+  `picker/source/explorer.lua`); entries came back flat, no tree indent.
 - **Fullscreen borderless** — `layout = { layout = { width = 0, height = 0, border = "none" } }`
   gave a `188x46` list in a 190x50 terminal.
 - **Parent navigation** — the `explorer_up` action is `set_cwd(dirname(cwd))` +

@@ -2,8 +2,7 @@
 
 ## Status
 
-Deferred to the 2026-12-31 config checkpoint (moved from 2026-10-20). Do not update during the freeze unless
-the current theme is broken.
+Deferred to the 2026-12-31 config checkpoint (moved from 2026-10-20). The freeze was suspended 2026-11-11 (`rules.md`), so this is no longer blocked, but it is still not urgent: update only if the current theme is broken or you accept the colour-change risk below.
 
 Recorded 2026-08-11 after upstream advertised a large update ending at `0df74ef`.
 The current known-good lock is `f675d9a5c58f3b0d6158d665a623f81a62e7bdaf`.
@@ -21,7 +20,7 @@ uses upstream internals while building four local variants:
 
 The update may be compatible, but it has a larger-than-normal chance of changing
 colors or breaking variant loading. There is no current bug or workflow need that
-justifies taking that risk during the freeze.
+justifies taking that risk (it was written during the freeze).
 
 ## Checkpoint Procedure
 

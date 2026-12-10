@@ -4,7 +4,7 @@
 DAP is set up through LazyVim's `lazyvim.plugins.extras.dap.core` extra
 (`nvim-dap`, `nvim-dap-ui`, `mason-nvim-dap`, `nvim-dap-virtual-text`, `nvim-dap-go`).
 
-**2026-08-28: Go pass done** (`lua/plugins/dap.lua`, branch
+**2026-08-28: Go pass done** (`lua/plugins/dap.lua`, since moved to `lua/debugging/` on 2026-11-04; branch
 `feat/go-dap-goroutines`). The core loop already worked; what was missing was the
 Go-specific half of Delve, which the stock config never switched on. Now enabled:
 goroutine inspection, package globals, deeper stacks, function breakpoints, log
@@ -47,8 +47,8 @@ Probed the adapter directly over DAP, not guessed:
 ### Workflow / convenience
 - [x] Project `.vscode/launch.json` support: nvim-dap now reads it on demand,
   `dap.ext.vscode.load_launchjs` is deprecated and no longer needed.
-- [ ] `persistent-breakpoints.nvim`: keep breakpoints across close / restart.
-  Still open; breakpoints vanish when the buffer closes.
+- [x] Persistent breakpoints across close / restart: done by
+  `lua/debugging/breakpoints.lua` (not the `persistent-breakpoints.nvim` plugin).
 - [ ] `telescope-dap`: parked with telescope itself (not installed).
 - [ ] Remote attach config for a containerised Go process
   (`dlv --headless --listen=:2345 --api-version=2` in the container, then a
@@ -90,7 +90,7 @@ These are missing in VS Code + Go too, not just here. Do not spend effort on the
 - "Auto" smart-relevant variable filtering; dap-ui shows every in-scope local.
 - Drop-frame re-execution.
 
-## Keys added or changed (`lua/plugins/dap.lua`)
+## Keys added or changed (`lua/debugging/`; first written in `lua/plugins/dap.lua`, which no longer exists)
 | Key | Action |
 |---|---|
 | `<leader>dG` | Focus the Stacks panel (goroutines + call stack), float if closed |
