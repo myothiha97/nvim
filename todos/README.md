@@ -27,6 +27,17 @@ Status column meanings:
 - **record** — a log of a past decision, not work to do
 - **done** — shipped; the file is kept for what it measured or decided
 
+Reading and writing todos (added 2026-12-10):
+
+- **File refs:** name the file plus the function, keymap, option or highlight
+  group (for example `copilot.lua`, `reg_executing` guard), never a line number.
+  Line numbers drift with every edit.
+- **Before working on a todo:** re-check its refs and facts against the current
+  code first, and update the todo if they changed.
+- **`record`, `done` and `freeze/` files** show the state on their date. Line
+  numbers, colour values, sizes and plugin states in them may have changed since.
+  Check the live code, not the record.
+
 ---
 
 ## freeze
