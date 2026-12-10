@@ -1,13 +1,14 @@
 # Cursor Tab-level suggestions in Neovim
 
-Added 2026-10-13. Checkpoint item (2026-12-31), not for the freeze.
+Added 2026-10-13. Open research item. (The freeze was suspended 2026-11-11, see `rules.md`.)
+Update 2026-12-10: cursortab.nvim was added 2026-11-09 as an opt-in plugin (`lua/plugins/cursortab.lua`), off until `<leader>an`.
 
 ## Goal
 
 Suggestion quality and flow close to Cursor Tab: multi-line edits, next-edit
 predictions that actually trigger, one key to accept and keep going.
 
-## Start here at the checkpoint
+## Start here
 
 - Research first, before building anything: what limits the current setup
   (copilot.lua ghost text + copilot-lsp NES), and which Neovim options get
@@ -15,7 +16,7 @@ predictions that actually trigger, one key to accept and keep going.
 - Ghost text in the theme's syntax colours instead of flat grey, like VS Code.
   Copilot.lua draws it with one highlight (`CopilotSuggestion`), so this needs
   either plugin support or a custom renderer. It is a highlight change, so the
-  palette rules in rules.md apply at the checkpoint too.
+  palette rules in rules.md apply.
 
 ## Syntax-coloured ghost text: how other editors do it
 
@@ -54,8 +55,7 @@ Risks:
    break silently after `:Lazy update`: re-check after each update and mark it
    `-- WARN: SILENT FAILURE`.
 2. **Ghost text may look like real code.** VS Code dims it. Dimming needs a
-   blended colour per group, which is colour work and waits for the palette
-   checkpoint. Cheaper option: full colours plus italic only.
+   blended colour per group, which is colour work (check `rules.md` for the current palette rules). Cheaper option: full colours plus italic only.
 
 Before building: check whether copilot.lua (or another plugin) supports this
 upstream by then. Upstream support beats a patch.
@@ -66,5 +66,7 @@ upstream by then. Upstream support beats a patch.
   for low ROI: `<C-;>` already chains ghost text, and an applied NES already
   re-requests through copilot-lsp's own `TextChanged` autocmd. The only gains
   were a preview jump and skipping one `<Esc>`.
-- cursortab.nvim (pre-1.0, single maintainer) and sidekick.nvim (same Copilot
-  NES model, rarely triggered), per the same handoff.
+- sidekick.nvim (same Copilot NES model, rarely triggered), per the same handoff.
+- cursortab.nvim was rejected in that handoff (pre-1.0, single maintainer) but
+  later added opt-in on 2026-11-09 (`lua/plugins/cursortab.lua`, off until
+  `<leader>an`). Treat it as present, not as rejected.

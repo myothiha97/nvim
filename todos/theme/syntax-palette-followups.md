@@ -2,6 +2,8 @@
 
 ## Status
 
+Note 2026-12-10: the palette closure mentioned in this file was suspended 2026-11-11 (`rules.md`). Treat "closed" and "freeze" below as history.
+
 **RETUNED 2026-09-09. The 2026-09-08 freeze below did not hold — it lasted one
 day.** This whole file is now the historical record of how the palette got here;
 the sections after this one describe builds that no longer run. Keep applying the

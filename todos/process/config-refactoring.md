@@ -36,7 +36,7 @@ Refactor and simplify configuration files to make them more consistent, maintain
 ### Code Analysis Keymaps / Commands
 
 - [x] Test and coverage panels through neotest and nvim-coverage.
-- [x] Current-file symbol outline through Trouble.
+- [x] Current-file symbol outline through aerial.nvim (`<leader>cs`, `lua/plugins/aerial.lua`, since 2026-10-27).
 - [ ] Advanced semantic inspector with categorization or usage counts. This remains
   optional and is specified under `docs/phases/phase-2/`; do not build it during the
   freeze unless it unblocks real work.

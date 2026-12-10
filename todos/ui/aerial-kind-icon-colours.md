@@ -2,7 +2,7 @@
 
 Status: **done** 2026-11-11 (PR #44, `KIND_COLORS` in `lua/plugins/aerial.lua`). Marked in todos/README.md 2026-11-22.
 
-Requested 2026-11-11, deferred (palette closed until 2026-12-31).
+Requested 2026-11-11, deferred at the time (palette closed), then done after the closure was suspended 2026-11-11.
 
 Goal: make `<leader>cs` read like the JetBrains Structure view, where each kind
 (function, method, hook, component, variable, field, type) has its own icon colour.

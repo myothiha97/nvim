@@ -16,16 +16,16 @@ re-derive; confirm in the matching phase and fold in.
 
 Medium:
 
-- `lua/plugins/copilot.lua:8-24` — secret filter misses `prod.env`, `*/secrets/*`, `kubeconfig`, `.pgpass`, `.vault-token`, `*.jks`, `*.ovpn`, `.dev.vars` → those files reach Copilot once the toggle is on → add the patterns, match `secrets?` on the path [verified] [change-gate: pass, data leak]
-- `lua/plugins/git.lua:264-265` — buffer-local `]]`/`[[` hunk maps shadow the built-in ftplugin section jumps (markdown headers, Go/Python sections); the comment says nothing else claims them → `]]` in a tracked `.md` jumps to a hunk → deliberate choice, fix the comment and `notes/git/git-keymaps.md` [verified] [change-gate: pass for docs only]
-- `lua/config/keymaps.lua:388-406` — `scroll_popup_or` picks a focusable `snacks_notif` toast (z 100) → `<C-e>`/`<C-y>` scroll the toast while one is visible → skip `snacks_notif`/`snacks_notif_history` [verified] [change-gate: pass]
+- FIXED (verified 2026-12-10): `lua/plugins/copilot.lua:8-24` — secret filter misses `prod.env`, `*/secrets/*`, `kubeconfig`, `.pgpass`, `.vault-token`, `*.jks`, `*.ovpn`, `.dev.vars` → those files reach Copilot once the toggle is on → add the patterns, match `secrets?` on the path [verified] [change-gate: pass, data leak]
+- FIXED (verified 2026-12-10): `lua/plugins/git.lua:264-265` — buffer-local `]]`/`[[` hunk maps shadow the built-in ftplugin section jumps (markdown headers, Go/Python sections); the comment says nothing else claims them → `]]` in a tracked `.md` jumps to a hunk → deliberate choice, fix the comment and `notes/git/git-keymaps.md` [verified] [change-gate: pass for docs only]
+- FIXED (verified 2026-12-10): `lua/config/keymaps.lua:388-406` — `scroll_popup_or` picks a focusable `snacks_notif` toast (z 100) → `<C-e>`/`<C-y>` scroll the toast while one is visible → skip `snacks_notif`/`snacks_notif_history` [verified] [change-gate: pass]
 - `lua/colorschemes/solarized-osaka/variants.lua:155,158` — duplicate `member` key in `custom-latest`, the second wins → member colour applies to every language, docs say Go only → keep one line (breakage only, no colour choice) [verified] [change-gate: pass]
-- `variants.lua` `M.load` + `palette.lua:472` — `member` is nil in the base, so the restore never runs; `override_go` is global → numbered builds `custom-v1..v4` no longer reproduce → uncomment `member = false` in the base [verified] [change-gate: fail until checkpoint, palette closed]
+- `variants.lua` `M.load` + `palette.lua:472` — `member` is nil in the base, so the restore never runs; `override_go` is global → numbered builds `custom-v1..v4` no longer reproduce → uncomment `member = false` in the base [verified] [change-gate: fail until checkpoint, palette closed, suspended 2026-11-11]
 
 Low-Medium and Low:
 
-- `copilot.lua:138-163` — `InsertEnter` NES has no macro guard → `100@a` sends ~100 requests → return when `reg_executing() ~= ""` [unverified] [change-gate: pass]
-- `keymaps.lua:588` — insert `<M-j>`/`<M-h>` unmapped → Cmd+J while typing exits insert and moves a line → map to `<Nop>` [verified] [change-gate: pass]
+- FIXED (verified 2026-12-10): `copilot.lua:138-163` — `InsertEnter` NES has no macro guard → `100@a` sends ~100 requests → return when `reg_executing() ~= ""` [unverified] [change-gate: pass]
+- FIXED (verified 2026-12-10): `keymaps.lua:588` — insert `<M-j>`/`<M-h>` unmapped → Cmd+J while typing exits insert and moves a line → map to `<Nop>` [verified] [change-gate: pass]
 - `keymaps.lua:430-431` — arrow fallback in panels is inverted → `<Up>` moves down in help/quickfix/oil → make the fallback the pressed key, unless intended [verified by reading] [change-gate: pending user confirm]
 - `git.lua:247-258` — `]c` in a diff split drops the count → `3]c` moves one → prefix `vim.v.count1` [verified by reading] [change-gate: fail until checkpoint]
 - `lua/plugins/markdown-preview.lua:33` — `silent update` errors on a readonly buffer → `<leader>ui` raw error → `pcall` [unverified] [change-gate: fail until checkpoint]

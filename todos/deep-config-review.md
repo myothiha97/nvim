@@ -2,7 +2,7 @@
 
 **Status: phase 0 done 2026-10-26, including the insert-mode measurement (baseline in `deep-config-review-baseline/`). Phases 1-4 are DEFERRED to the 2026-12-31 checkpoint (decided 2026-10-26: production work starts in November, and findings could not be fixed before then anyway). Run them with Sonnet; use Opus only to verify serious findings.**
 **Plan refreshed 2026-10-24** against the live config: sizes, line ranges, phase 2
-and the skip list were stale (CodeCompanion is now disabled, Copilot is live).
+and the skip list were stale (CodeCompanion and Copilot are both live; see the 2026-12-10 note in phase 2).
 **Estimated: 4 sessions.** Do not try to do it in one.
 
 This is the real review that [`config-audit-2026-09-09.md`](config-audit-2026-09-09.md)
@@ -121,8 +121,9 @@ these** and was only caught by accident.
 
 ### Phase 2 — Copilot, Trouble and git (1 session, ~1,530 lines)
 
-Replaces the old phase 2. CodeCompanion is `enabled = false` since 2026-10-21 and
+Replaces the old phase 2. CodeCompanion was `enabled = false` from 2026-10-21 and
 moved to the skip list; Copilot is live again and was only in the skip list.
+Update 2026-12-10: CodeCompanion is live again (`lua/plugins/codecompanion.lua`), so it belongs in the read, not the skip list.
 
 **`lua/plugins/copilot.lua` (370)** — patches copilot-lsp internals, so read
 `notes/copilot-nes.md` and the Copilot NES section of `CLAUDE.md` first.
@@ -193,7 +194,7 @@ documented bugs live in that overlap.
 - [ ] Not in the 2026-09-09 plan, live since: `lua/plugins/dap.lua` (303),
       `folding.lua` (292), `Grug-far.lua` (187)
 - [ ] Colourscheme (`lua/colorschemes/solarized-osaka/`, ~1,680 lines):
-      **breakage only**, the palette is closed until 2026-12-31. Look for nil
+      **breakage only** (the palette closure was suspended 2026-11-11, but this pass is a review, not colour work). Look for nil
       palette keys, duplicate table keys and dead locals, never colour choices
 - [ ] Cross-file synthesis: the same decision expressed twice and able to drift.
       Known instance to start from — the palette lives in `variants.lua` but is
@@ -209,8 +210,8 @@ documented bugs live in that overlap.
 | `smooth-scroll.lua` | 105 | required by nothing |
 | `*.bak` | — | not loaded |
 | `avante`, `sidekick`, `spectre`, `harpoon`, `flash` | — | `enabled = false` |
-| `bufferline.lua` | — | `local ENABLED = false` |
-| `codecompanion.lua` | 846 | `enabled = false` since 2026-10-21 ("until next year"). `ai-prompts.lua` is NOT skipped: `keymaps.lua` still requires it |
+| `bufferline.lua` | — | `local ENABLED = true` since 2026-11-13 (was false); not skipped |
+| `codecompanion.lua` | 846 | was `enabled = false` from 2026-10-21; LIVE as of 2026-12-10, read it. `ai-prompts.lua` is NOT skipped: `keymaps.lua` still requires it |
 
 Total skipped: roughly 3,050 lines, so the real read is about **11,750 lines**
 (estimate refreshed 2026-10-24; re-count in phase 0).
