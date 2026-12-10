@@ -222,8 +222,10 @@ local builds = {
       --
       -- History: `dimmer` was chosen 2026-09-09 on the teal background, where
       -- `readable` (4.56:1) read as too bright. Ladder and stops in palette.lua.
-      -- comment = palette.variants.comment.dimmer,
-      comment = palette.variants.comment.neutral,
+      -- 2026-12-10: back on `dimmer` after some use with `neutral`; `dimmer` is
+      -- more clearly separated from the #171716 background.
+      -- comment = palette.variants.comment.neutral,
+      comment = palette.variants.comment.dimmer,
     },
   },
 
