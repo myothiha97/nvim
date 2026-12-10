@@ -1,15 +1,15 @@
 # Background candidate: `#16181d` (VS Code One Dark Pro Darker, customised)
 
 - **Created:** 2026-10-29
-- **Status:** Deferred to the 2026-12-31 checkpoint. Live stays `#131312`.
+- **Status:** Open, not adopted. Live bg is now `#171716` (`black_matte_color.medium_dark` in `lua/config/ui.lua`, since 2026-11-09), not `#131312`.
+- **Note 2026-12-10:** the measurements below compare `#16181d` with the old live `#131312`. The Blink, comment (`#5f767d`) and gutter findings describe the state before 2026-11-08 (comments are now neutral warm grey and upright, `BlinkCmpMenu` uses `c.bg`, UI surfaces are neutral). Re-measure against `#171716` before acting. The freeze was suspended 2026-11-11 (`rules.md`).
 - **Saved as:** `reference.one_dark_pro_vscode.darker_custom` in `lua/config/ui.lua`
 - **Source:** VS Code `settings.json` overrides One Dark Pro Darker's `editor.background`
   (`#23272e`) to `#16181d`, with `#131519` for sidebar, tabs, panel and status bar.
 
 ## Verdict (2026-10-29)
 
-A small upgrade at best, and only if every surface moves together. Not worth doing
-inside the freeze.
+A small upgrade at best, and only if every surface moves together.
 
 - **Readability: no gain.** Every text colour scores exactly 0.5 APCA Lc higher on
   `#131312`, about 1/30 of a visible step. No colour crosses a threshold on either
@@ -31,12 +31,12 @@ The share of ink below Lc 45 is identical on both backgrounds in every file, so 
 language changes the verdict. C++ and C# were not measured, because their
 tree-sitter parsers (`cpp`, `c_sharp`) are not installed.
 
-## If adopted at the checkpoint, move all of these together
+## If adopted, move all of these together
 
 Changing one piece alone is a downgrade (a lighter box inside a darker frame).
 
 1. `bg` in `lua/config/ui.lua`.
-2. Ghostty `background` (currently `#131312`).
+2. Ghostty `background` (it must match the live `bg`).
 3. `BlinkCmpMenu` / `BlinkCmpMenuBorder` in `lua/colorschemes/solarized-osaka/init.lua`,
    which hardcode `second_darkest` instead of following `bg`.
 4. Optional: the status line matte greys (`status_line` in `ui.lua`) are warm and

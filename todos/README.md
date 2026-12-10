@@ -27,6 +27,17 @@ Status column meanings:
 - **record** — a log of a past decision, not work to do
 - **done** — shipped; the file is kept for what it measured or decided
 
+Reading and writing todos (added 2026-12-10):
+
+- **File refs:** name the file plus the function, keymap, option or highlight
+  group (for example `copilot.lua`, `reg_executing` guard), never a line number.
+  Line numbers drift with every edit.
+- **Before working on a todo:** re-check its refs and facts against the current
+  code first, and update the todo if they changed.
+- **`record`, `done` and `freeze/` files** show the state on their date. Line
+  numbers, colour values, sizes and plugin states in them may have changed since.
+  Check the live code, not the record.
+
 ---
 
 ## freeze
@@ -67,10 +78,10 @@ is what requires an override to leave a trace here.
 | file                                                                             | hook                                                                                                                                                                     | status        |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
 | [`syntax-palette-followups.md`](theme/syntax-palette-followups.md)               | the numbered palette items and their verdicts. Items 2, 6, 7 done; 3 dropped; 4, 5, 8 closed. Item 8 is the one `custom-latest` acts on                                  | mostly closed |
-| [`solarized-osaka-upstream-update.md`](theme/solarized-osaka-upstream-update.md) | upstream advertised a large refactor ending at `0df74ef`; our lock is `f675d9a`. Deferred to the checkpoint — do not update during the freeze unless the theme is broken | open          |
+| [`solarized-osaka-upstream-update.md`](theme/solarized-osaka-upstream-update.md) | upstream advertised a large refactor ending at `0df74ef`; our lock is `f675d9a`. Deferred to the checkpoint. The freeze is suspended (2026-11-11), so it is not blocked, but not urgent; update only if the theme is broken | open          |
 | [`lazy-border-match-snacks-picker.md`](theme/lazy-border-match-snacks-picker.md) | the `:Lazy` float is the one framed panel not wearing the snacks picker ring. lazy.nvim never remaps `FloatBorder`. Link the whole group, fg alone is invisible          | open          |
 | [`string-member-separation.md`](theme/string-member-separation.md)               | the LAST theme item: string/member colours: PARKED WIP in `custom-v4` + `custom-swap*`; live is back on cyan strings. Resume from the notes file                   | open          |
-| [`palette-checkpoint-ideas.md`](theme/palette-checkpoint-ideas.md)             | one-line colour ideas parked while the palette is closed; review at the 2026-12-31 checkpoint                                                                   | open          |
+| [`palette-checkpoint-ideas.md`](theme/palette-checkpoint-ideas.md)             | one-line colour ideas parked (the palette closure is suspended since 2026-11-11); review at the 2026-12-31 checkpoint or earlier                                                                   | open          |
 | [`background-16181d-candidate.md`](theme/background-16181d-candidate.md)     | editor bg `#16181d` vs live `#131312`: measured, small comfort gain, no readability gain. Decide at the checkpoint                                                   | open          |
 | [`comment-no-italic.md`](theme/comment-no-italic.md)                             | drop the italic on comments, keep the colour. Same as E6 option 1 in `theme-enhancements.md`                                                                     | open          |
 | [`rainbow-brackets-and-operator-colours.md`](theme/rainbow-brackets-and-operator-colours.md) | rainbow bracket pairs plus a distinct operator colour. Plugin trial works in Lua/Go/Python, broken in JSX/TSX | open          |

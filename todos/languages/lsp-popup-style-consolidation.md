@@ -6,13 +6,13 @@ Single source of truth for LSP doc-popup styling (`border`, `max_width`, `max_he
 ## Problem
 Four entry points each carry their own copy of `{ border, max_width, max_height }`, with diverging values. A popup looks different depending on how it was opened.
 
-| Entry point | File:line | border | max_width | max_height |
+| Entry point | File and name | border | max_width | max_height |
 |---|---|---|---|---|
-| `<leader>k` (LSP buffer-local) | `lua/plugins/lsp.lua:3-8` | rounded | 65 | 20 |
-| `K` (global mapping) | `lua/config/keymaps.lua:213-223` | rounded | 80 | 30 |
-| `<M-i>` signature | `lua/config/keymaps.lua:213-216, 446-449` | rounded | 80 | 30 |
-| Mouse hover | `lua/config/mouse-hover.lua:283-288` | rounded | 80 | 20 |
-| Right-click PopUp menu | `lua/config/options.lua:57-64` | rounded | 80 | 30 |
+| `<leader>k` (LSP buffer-local) | `lua/plugins/lsp.lua` (`lsp_hover_popup_opts`) | rounded | 65 | 20 |
+| `K` (global mapping) | `lua/config/keymaps.lua` (`hover_opts`, `K` map) | rounded | 80 | 30 |
+| `<M-i>` signature | `lua/config/keymaps.lua` (`hover_opts`, signature help maps) | rounded | 80 | 30 |
+| Mouse hover | `lua/config/mouse-hover.lua` (`fire_hover`, `open_floating_preview` opts) | rounded | 80 | 20 |
+| Right-click PopUp menu | `lua/config/options.lua` (`hover_opts_literal`, PopUp menu) | rounded | 80 | 30 |
 
 ## Out of scope (intentionally separate)
 - **Diagnostic floats**: `lua/config/options.lua` and `lua/config/keymaps.lua`.
@@ -30,7 +30,7 @@ Four entry points each carry their own copy of `{ border, max_width, max_height 
    return { border = "rounded", max_width = 80, max_height = 30 }
    ```
 2. Replace the four duplicates above with `require("config.lsp-popup")`.
-3. Special-case `options.lua:57`: it embeds a Lua table as a string literal inside
+3. Special-case `options.lua` (`hover_opts_literal`): it embeds a Lua table as a string literal inside
    an `:anoremenu` Vim command. Either:
    - Serialize the table back to a string at load time (`string.format`); or
    - Pre-build the string once after requiring the shared table.
