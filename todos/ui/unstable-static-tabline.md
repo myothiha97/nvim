@@ -1,5 +1,10 @@
 # Unstable Static Tabline
 
+> **Superseded (checked 2026-12-10).** The goal, VS Code-style tabs, is met by
+> bufferline.nvim (`lua/plugins/bufferline.lua`, enabled since 2026-11-13). Nothing
+> requires `lua/config/_unstable_tabline.lua`, so it is dead code. The notes below
+> are history.
+>
 > **Priority: HIGH.** Parked on 2026-07-20. Do not re-enable outside a planned
 > config session.
 

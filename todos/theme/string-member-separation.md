@@ -2,9 +2,14 @@
 
 ## Status
 
+**Update 2026-12-10:** strings are no longer cyan. Live `custom-latest` has used the
+green `tokyonight_string_S51` (`#9ECE6A`) since 2026-10-06 (`variants.lua`), so
+strings are already separated from keys and members. The only open question left
+is the key/member colour under green strings.
+
 **IN PROGRESS, parked the evening of 2026-09-24** (was briefly marked done).
-No colour pair was settled; live `custom-latest` is back on cyan strings and the
-`brighter` yellow. The work is saved as `custom-v4` and `custom-swap` ..
+No colour pair was settled; at that time live `custom-latest` was back on cyan
+strings and the `brighter` yellow. The work is saved as `custom-v4` and `custom-swap` ..
 `custom-swap-6`; resume from `notes/string-and-member-colours.md`.
 
 Earlier status, kept for the record: **done 2026-09-24, by freeze override** (trace:
