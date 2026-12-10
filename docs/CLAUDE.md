@@ -143,10 +143,35 @@ values are not what the panel emits. That matters for any theme work.
 
 ## Testing
 
-There is no automated test suite. Validate by starting Neovim, exercising the
-affected workflow, and checking for startup errors or regressions. For plugin,
-completion, formatting or LSP changes, do a manual pass over the related feature
-and run `:Lazy sync` when specs changed.
+**Every fix and every new config must be E2E tested in the real UI before it is
+called done.** Myo must be able to rely on new code, so "it loads without errors"
+or a headless check is not enough. A change is tested only when all of these hold:
+
+- **Real UI:** run it in the real TUI with the harness in `scripts/e2e/` (tmux, real
+  keystrokes; README there). Test the branch through a worktree with
+  `NVIM_APPNAME=nvim-e2e-wt`, never by editing the live config.
+- **Every scenario:** the normal case, edge cases, wrong input, a missing file or
+  project (for example no `go.mod`), repeated use, and the plugins it touches.
+  Write the scenario list before writing the code.
+- **No regressions:** the workflows around the change behave the same as on
+  `main` (control run without the change).
+- **No perf cost:** measure keystroke and startup cost against `main`
+  (`scripts/e2e/startup.py`, plus a key-latency check for hot-path areas).
+- **Negative control:** the check must fail on a deliberately broken version
+  (see below).
+- **Evidence:** report what was run and the results before asking to commit. If
+  something cannot be tested in the harness, say so plainly and do not claim it
+  works.
+
+**Exception: minor or trivial fixes** skip the full E2E run. Trivial means docs,
+comments, typos, or a tiny change in one isolated spot that does not touch a hot
+path (keystrokes, cursor moves, redraws), keymaps, completion, LSP or shared plugin
+config. These still need a quick check: Neovim starts with no errors, and the one
+affected thing works by hand. When unsure whether a change is trivial, treat it as
+non-trivial.
+
+For plugin, completion, formatting or LSP changes, also run `:Lazy sync` when
+specs changed.
 
 **A clean result is not proof — parts of this config fail silently.** Twenty-one
 known places accept a wrong value and simply do nothing instead of erroring: an
