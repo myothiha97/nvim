@@ -11,73 +11,60 @@ their comments, so the code can stay a data table.
 Read this before changing a value. Most obvious ideas have already been tried,
 measured, and rejected for a recorded reason.
 
-> ## HISTORICAL AS OF 2026-09-09. Do not read values out of this file.
+> ## Most sections below are HISTORY. Live values: the table right below.
 >
-> This document describes the **salmon build**, frozen 2026-09-08 and replaced
-> the next day. The freeze did not hold: punctuation moved off salmon to the
-> accent yellow, boolean off amber, delimiters off the Kanagawa midpoint,
-> comments off upstream, and the `member` role was switched off entirely.
+> Most role sections were written for the **salmon build** (2026-09-08) and the
+> September retune. Since then most roles moved again (One Dark Pro function and
+> type colours, green strings, coral parameters, warm grey gutter) and the theme
+> went transparent on a `#171716` background.
 >
-> The **reasoning, the measurements and the rejected candidates below are still
-> valid and still worth reading** — that is why this file is kept. Only the
-> "which value is live" claims are dead.
+> The **reasoning, the measurements and the rejected candidates are still valid
+> and still worth reading** — that is why this file is kept. Older contrast
+> figures were taken on the teal backgrounds (`#031219`, `#001014`), not on
+> `#171716`; check which one a number used before extending it.
 >
-> **For live values, read a running editor or `CLAUDE.md`'s table, never this
-> file:** `:lua =vim.api.nvim_get_hl(0,{name='@boolean',link=false})`
+> **The authority is a running editor and `custom-latest` in `variants.lua`:**
+> `:lua =vim.api.nvim_get_hl(0,{name='@boolean',link=false})`
 >
-> One follow-up listed here has since closed: `@number` no longer equals
-> `@string`. `@property` == `Function` and the body/tag-wrapper pair at dE 5.3
-> are still open.
+> Still open: `@property` == `Function` (now both `#61afef`).
 
 ---
 
-## Live values as of 2026-09-08 (SUPERSEDED, see the banner above)
+## Live values as of 2026-12-10
 
-Measured against Nvim's opaque background. Ghostty tags content display-p3, so
-authored numbers are **not** what the panel emits: accents arrive roughly 20 C\*
-higher.
+Measured with `nvim_get_hl` on a headless editor. Background `#171716`
+(`reference.black_matte_color.medium_dark` in `lua/config/ui.lua`), transparent
+in the terminal, opaque in Neovide. Contrast is WCAG against `#171716`. Ghostty
+tags content display-p3, so authored numbers are **not** what the panel emits:
+accents arrive with more chroma.
 
-> **Which background is live: `#031219`.** Verified by reading `Normal`'s `bg`
-> from a running instance. `lua/config/ui.lua` sets `bg =
-> reference.ghostty_background` (`#031219`), even though that table is labelled
-> "NOT selectable backgrounds" and `candidates.teal = "#000f13"` carries the
-> `CURRENT` marker. The marker and `CLAUDE.md`'s `bg = #000f13` line are stale,
-> not the code. Older contrast figures in this file were computed against
-> `#031219` or `#031116`, which sit within ~1 unit of each other, so the ratios
-> hold either way — but check which number a measurement used before extending
-> it.
-
->   **This table is a hand-maintained SNAPSHOT and drifts.** `custom-latest` in
-> `variants.lua` is the authority; it changed several times on 2026-09-08 alone.
-> Verified against a running editor on 2026-09-08. To re-check:
-> `:lua =vim.api.nvim_get_hl(0,{name='@boolean',link=false})`
+> **This table is a hand-maintained SNAPSHOT and drifts.** Re-check with
+> `nvim_get_hl` before quoting it.
 
 | role | hex | source | note |
 | --- | --- | --- | --- |
-| body / `@variable` | `#b1bebf` | `body.brighter` | L\* 76.0, 10.19:1 |
-| delimiter (operators) | `#b98f79` | `delimiter.warm_taupe` (custom-latest, 2026-11-25) | base build uses `mid_high` `#7f9195` |
-| separator (`.` `,` `;` `:` `?.`) | `#8f9a9b` | `delimiter.separator_neutral` (custom-latest, 2026-11-25) | base build follows `delimiter` |
-| bracket | `#a9a88b` | `bracket.pale_yellow_dim` (custom-latest, 2026-11-25) | base build uses `mid_high` |
-| HTML/JSX/TSX/Vue tag wrappers | `#9eabac` | theme `base0`, hardcoded in `init.lua` | user preference |
-| function | `#359ee9` | `func.vivid` (custom-latest) | base build uses `azure` `#1d98cd` |
-| type | `#2ac3de` | `type.nvim_type` (custom-latest) | base build uses `tokyonight` `#7dcfff` |
-| boolean (`true`/`false`) | `#d19c59` | `boolean.amber` (custom-latest) | **added 2026-09-08**; was cyan, identical to String and `@number` |
-| `@constant` + `@constant.macro` | `#d19c59` | shares the `boolean` value | **added 2026-09-08**; SCREAMING_SNAKE names were cyan, identical to String. `@constant.macro` was `#db302d`, the error red |
-| `@number` | `#29a298` | theme `Constant` | **unstyled** — still identical to String. `Number` links to `Constant`, so `hl.Number = { fg = palette.boolean }` moves it to the constant colour (what Tokyo Night does) |
-| punctuation / parameter / member | `#cd735d` | `punctuation.explored.salmon` (custom-latest) | base default is `keyword.subdued` `#aea134`; salmon taken up 2026-09-08 |
-| keyword | `#a17bcc` | `keyword.warm_violet` | base value; a copper keyword was tried on 2026-09-08 and reverted — see [the copper keyword](#the-copper-keyword-2026-09-08) |
-| comment | `#576d74` | theme default (upstream) | `comment.subtle` `#637981` exists but its line is commented out in `custom-latest` |
-| `@variable.member` | `#cd735d` | shares salmon with punctuation above | **paint line re-enabled 2026-09-08** — it was a silent no-op before |
-| `@property` (object/dict keys, JSX attrs) | `#359ee9` | theme default | **unstyled** — exactly duplicates Function; see [member](#member) |
+| body / `@variable` / `@module` | `#b1bebf` | `body.brighter` | 9.39:1. `@module` on body since 2026-11-25 |
+| delimiter (operators) | `#b98f79` | `delimiter.warm_taupe` (2026-11-24) | 6.21:1. Base build uses `mid_high` `#7f9195` |
+| separator (`.` `,` `;` `:` `?.`) | `#8f9a9b` | `delimiter.separator_neutral` (2026-11-25) | 6.21:1. Base build follows `delimiter` |
+| bracket | `#a9a88b` | `bracket.pale_yellow_dim` (2026-11-25) | 7.40:1. Base build uses `mid_high` |
+| HTML/JSX/TSX/Vue tag wrappers | `#b1bebf` | tracks `palette.body` in `init.lua` | was pinned to `base0` `#9eabac` until 2026-09-09 |
+| function (declarations and calls) | `#61afef` | `func.onedark_pro_func_blue` (2026-10-21) | 7.59:1. Decl/call split closed 2026-11-27 |
+| type / `@constructor` | `#e5c07b` | `type.high_contrast_warn_gold` (2026-10-21) | 10.39:1. Interfaces use it too |
+| boolean / `@constant` / `@constant.macro` / `@number` | `#ed8e55` | `boolean.tokyonight_dim` | 7.35:1. `Number` is painted with it (`hl.Number`) |
+| punctuation accent (`Special`, `@punctuation.special`, `@string.escape`, `@attribute`, `@variable.builtin`) | `#baac0d` | `keyword.brighter` | 7.68:1 |
+| parameter (`@variable.parameter`) | `#e06c75` | `keyword.coral_red` | 5.61:1. Also painted from LSP tokens (`@lsp.type.parameter`) |
+| `@variable.member` | `#77c5b9` | `member.tokyonitght_cyan_S40` | 8.95:1. Every language, Go included |
+| string / `Character` | `#9ece6a` | `string.tokyonight_string_S51` (2026-10-06) | 9.82:1 |
+| keyword / `@keyword.import` | `#a17bcc` | `keyword.warm_violet` | import keywords via the `import` role since 2026-09-24 |
+| comment | `#5f767d` | `comment.dimmer` (2026-12-10) | 3.74:1. Back on `dimmer` after a trial of `neutral` `#7d7b77` (2026-11-08 to 2026-12-10, 4.25:1); clearer separation from the `#171716` background |
+| `@property` (object/dict keys, JSX attrs) | `#61afef` | links to `Identifier` | **unstyled**, duplicates Function; see [member](#member) |
+| gutter `LineNr` | `#5b5a56` | hardcoded in `init.lua` | 2.60:1, warm grey |
 | keyword_grammar | *unread* | nothing paints it | experiment rejected twice |
 
-**Palette status: closed, ~90% done.** Final call 2026-09-08. The last 10%,
-deliberately left open and only worth reopening if it bothers you in daily use:
-
-- a red (or other hue) that can replace the subdued yellow
-- object member colours
-- object/dict key and value colours
-- boolean colours
+**Palette status: the closure is SUSPENDED since 2026-11-11** (`rules.md`). It
+was "closed, ~90% done" on 2026-09-08 with four items left open (a red to
+replace the subdued yellow, member colours, key and value colours, boolean
+colours); all four have since moved.
 
 ### The copper keyword (2026-09-08)
 
@@ -119,6 +106,9 @@ personal colour preference**, and no red variant has beaten it. The `punctuation
 and `parameter` lines are therefore left commented out in `custom-latest`, which
 falls through to the base palette's `keyword.subdued`.
 
+(2026-12-10: no longer live. `custom-latest` now sets `punctuation =
+keyword.brighter` `#baac0d` and `parameter = keyword.coral_red` `#e06c75`.)
+
 Candidates kept commented in place as one-line toggles, in the order they were
 tried: `punctuation.terracotta`, `punctuation.explored.copper`,
 `punctuation.explored.clay`. `explored.salmon` was tried live on 2026-09-08 and
@@ -154,6 +144,10 @@ on canonical Solarized hues. Less saturated, not darker.
 The palette's shape is **four lightness steps ordered by how much the thing
 means** — body 76.0, names 65.5, punctuation 62.8/58.9, comments 44.6 — with
 **exactly one accent hue on the warm side instead of two**.
+
+(2026-12-10: written for the September build. The live palette now has gold
+types, a yellow accent, orange booleans and coral parameters on the warm side,
+so re-measure before quoting this rule as satisfied or broken.)
 
 That last clause is the one that gets broken, and 2026-09-08 confirmed it
 empirically. Yellow punctuation beside a salmon `member` was rejected on sight.
@@ -212,10 +206,10 @@ Densest capture in the daily stack, so rule 3 binds hardest here.
 | `olive` | `#849900` | h111, L\* 59.6, C\* 67.0, 5.92:1 | held the slot 2026-08-09 only. Rejected on **display stability**: shifts 4.2° toward green between laptop and external monitor (yellow shifts 0.5), and lands dE ~0.2 from git-added green `#859900`, undoing what commit `bdb87f0` decoupled |
 | `balanced` | `#aea10c` | h98, L\* 65.4, C\* 67.4, 7.16:1 | held 2026-08-08→08-10, still reachable as `custom-v2`. Highest contrast, the only hue here that reads as actual yellow (below ~L\* 62 it turns khaki). Lost to violet on emitted chroma (87.9), not hue. Dose reference still valid: comfortable to ~6% of glyphs, uncomfortable past ~10%; only Lua exceeded, at 11.6% |
 | `darker` | `#a3970b` | h98, L\* 61.6 | ladder rung |
-| `brighter` | `#baac0d` | h98, L\* 69.5 | ladder rung |
+| `brighter` | `#baac0d` | h98, L\* 69.5, 7.68:1 on `#171716` | **live value of `punctuation`** (the accent yellow) |
 | `amber` | `#b59a00` | h92 | warmer |
 | `citron` | `#9ea100` | h104 | cooler |
-| `subdued` | `#aea134` | h98, C\* 56 | **live value of `punctuation` + `parameter`** |
+| `subdued` | `#aea134` | h98, C\* 56 | base-build value of `punctuation` + `parameter`; was live in `custom-latest` until September |
 | `hushed` | `#aea042` | h98, C\* 50 | C\* 35 is the muddiness floor |
 | `gold` | `#b99004` | — | the theme's own yellow500, ruled out by hand |
 | `drab` | `#8c9644` | h111, C\* 44 | rejected 2026-08-08, "too fade" |
@@ -255,9 +249,15 @@ query files those tokens under the construct they close.
 
 ## comment
 
+Full ladder with numbers is in `palette.lua` (`comment`). Ratios marked
+"teal" were taken on the old teal background; `#171716` ones are current.
+
 | value | hex | numbers | verdict |
 | --- | --- | --- | --- |
-| `subtle` | `#637981` | L\* 49.4, 4.15:1 | small approved lift, previously `#576d74` at 3.48:1. Live in `custom-latest`; reference builds keep upstream |
+| `neutral` | `#7d7b77` | L\* 51.7, C\* 2.4, 4.25:1 on `#171716` | warm grey, live 2026-11-08 to 2026-12-10. Dropped for `dimmer`, which separates more clearly from the `#171716` background |
+| `readable` | `#698087` | L\* 52.1, 4.56:1 (teal) | the only AA rung on the teal background; read as too bright there |
+| `subtle` | `#637981` | L\* 49.4, 4.15:1 (teal) | small approved lift from upstream `#576d74` (3.48:1). Live briefly in September |
+| `dimmer` | `#5f767d` | L\* 48.0, 3.74:1 on `#171716` | selected 2026-09-09, replaced by `neutral` 2026-11-08, **LIVE again since 2026-12-10** |
 
 ## body
 
@@ -370,7 +370,8 @@ work, not hue: every warm value here sits within a few degrees of h36, and the
 only one measured to clear dE 20 was an amber at h70 that failed for other
 reasons.
 
-**Live value is `keyword.subdued` `#aea134`, not anything in this table.** Yellow
+**Live value is `keyword.brighter` `#baac0d` (2026-12-10), not anything in this
+table.** It was `keyword.subdued` `#aea134` when this was written. Yellow
 replaced copper on 2026-09-05 and the choice was reaffirmed 2026-09-08. It wins on
 two things copper could not fix: copper was the palette's only sub-AA colour
 (4.56 → 7.37:1) and its tightest pair against the error red (dE 17.8 → far).
@@ -456,10 +457,12 @@ entirely rather than joining it.
 
 ## parameter
 
-Parameter names and `new X()` callees. Split off `punctuation` on 2026-09-05 so a
-build can recolour them alone; it holds the same yellow, because what separates a
-parameter from its brackets is now the **bracket being grey**, not the name being
-a different hue.
+Parameter names. Split off `punctuation` on 2026-09-05 so a build can recolour
+them alone. It held the same yellow until the October retune; **live now is
+`keyword.coral_red` `#e06c75`** (5.61:1 on `#171716`), chosen for contrast
+against the gold types. Uses are painted too, through `@lsp.type.parameter`
+(vtsls/gopls semantic tokens, 2026-11-26). `@constructor` no longer follows this
+role: it sits on the type gold.
 
 No variant table of its own: every candidate is already measured under
 `punctuation` or `keyword`. One constraint is specific to this role: hue 70 and
@@ -477,7 +480,7 @@ the punctuation **value**, not the punctuation **role**, so a build that moves
 | value | hex | numbers | verdict |
 | --- | --- | --- | --- |
 | `azure` | `#1d98cd` | hsl(198,75,46), L\* 59.1, C\* 38.5 | the base-build selection |
-| `vivid` | `#359ee9` | hsl(205,80,56) | **LIVE in custom-latest**, retained on review 2026-09-07 |
+| `vivid` | `#359ee9` | hsl(205,80,56) | live in custom-latest until 2026-10-21, retained on review 2026-09-07 |
 | `deeper` | `#2797e7` | hsl(205,80,53) | — |
 | `brighter` | `#268bd2` | — | the theme's own blue500 |
 | `blue300` | `#49aef5` | — | — |
@@ -556,12 +559,16 @@ so treesitter stays the main painter).
 
 Hard to place for two reasons. TSX tags every imported PascalCase name as `@type`,
 React components included, so it is the densest capture there and genuinely rare
-in Go and Python. And the blue band is full: String/member cyan sits at h187 and
-Function at h250, leaving only the middle.
+in Go and Python. When this was written the blue band was full: String/member
+cyan sat at h187 and Function at h250, leaving only the middle. (Strings are
+green now.)
 
-**Closed 2026-09-07.** The base build keeps the historical bright selection;
-`custom-latest` uses `nvim_type` after dense JS/TS objects exposed the final
-practical issue. See item 8 of `../todos/theme/syntax-palette-followups.md`.
+**Closed 2026-09-07, reopened 2026-10-21.** The base build keeps the historical
+bright selection. `custom-latest` used `nvim_type` from 2026-09-07 (item 8 of
+`../todos/theme/syntax-palette-followups.md`), then the sky rungs, and since
+2026-10-21 the gold `high_contrast_warn_gold` (last row). The reasoning recorded
+in `palette.lua`: a hue across the wheel from the function blue separates types
+from functions better than another blue-cyan.
 
 | value | hex | numbers | verdict |
 | --- | --- | --- | --- |
@@ -575,6 +582,7 @@ practical issue. See item 8 of `../todos/theme/syntax-palette-followups.md`.
 | `periwinkle` | `#a7b1fe` | h290, C\* 42.0 | measured best of everything tried (worst 20.9, and it dissolved the Type/Function pair entirely) and still lost on looks |
 | `nvim_type` | `#2ac3de` | 15.2 from func, 16.4 from string | live in custom-latest until 2026-10-21 (now the gold `high_contrast_warn_gold`) |
 | `vscode_support` | `#0db9d7` | 12.7 from func | rejected |
+| `high_contrast_warn_gold` | `#e5c07b` | 10.39:1 on `#171716` | **LIVE in custom-latest since 2026-10-21.** One Dark Pro's type gold; also `@constructor` and interfaces |
 
 ### interface (`@type.interface`, 2026-11-26)
 
@@ -667,9 +675,9 @@ because our background is 5.4 L\* darker (9.35:1 here vs 8.40:1 on TN's own bg).
 
 | value | hex | numbers | verdict |
 | --- | --- | --- | --- |
-| `tokyonight_dim` | `#ed8e55` | L\* 68.0, C\* 54.8, h55.5, 7.79:1 | tried first; **blurred into salmon** (dE 20.2, 16° hue) and was replaced |
+| `tokyonight_dim` | `#ed8e55` | L\* 68.0, C\* 54.8, h55.5, 7.35:1 on `#171716` | tried first; **blurred into salmon** (dE 20.2, 16° hue) and was replaced. **LIVE again** in `custom-latest` (already in the 2026-09-24 build parked as `custom-v4`): the salmon member is gone, so the objection is too |
 | `tokyonight` | `#ff9e64` | L\* 74.0, C\* 54.6, h55.6, 9.35:1 | TN exactly as shipped; only −2.1 L\* under body here |
-| `amber` | `#d19c59` | L\* 68.1, C\* 44.1, h73.8, 7.80:1 | **SELECTED 2026-09-08.** dE 27.4 / 34° from salmon, still reads warm |
+| `amber` | `#d19c59` | L\* 68.1, C\* 44.1, h73.8, 7.80:1 | selected 2026-09-08 against salmon (dE 27.4 / 34°). Still the base-build value |
 | `gold` | `#b5a73b` | L\* 67.9, C\* 55.9, h97.9, 7.75:1 | dE 50.3 / 58° — max clarity, but yellow not orange |
 
 **Why this hue is available at all: dose.** The amber band was closed to
@@ -683,8 +691,10 @@ pairing is not currently live: on the base violet keyword the two are dE 82 apar
 with a 105° hue gap, no warm conflict at all. If copper is ever reinstated for
 `keyword`, switch this role to `amber` at the same time.
 
-`@number` was deliberately left alone — `Constant` keeps the theme's cyan, so
-numbers are still identical to String. Give it its own role if that matters.
+`@number` was left alone at first. **Closed since:** `init.lua` now sets
+`hl.Number = { fg = palette.boolean }`, so numbers share the boolean orange
+`#ed8e55` and no longer equal String. The base `Constant` group itself still
+keeps the theme's cyan `#29a298`.
 
 ## member
 
@@ -693,8 +703,10 @@ link).
 
 **Reopened and APPLIED 2026-09-08.** `custom-latest` sets `member`, and
 `init.lua` paints `@variable.member` again, so a value set there now takes effect.
-Candidates are still being compared, so no single value is recorded as settled
-here — read `custom-latest` in `variants.lua` for what is live right now.
+**Live on 2026-12-10: `member.tokyonitght_cyan_S40` `#77c5b9`** (8.95:1 on
+`#171716`), the Tokyo Night cyan at 40% saturation, in every language including
+Go (the older Go-only `#73daca` is gone). Read `custom-latest` in `variants.lua`
+before trusting this line.
 
 From 2026-08-09 until then the paint line was commented out, which made this role
 a **silent no-op**: setting `member` in a build changed nothing, because nothing
@@ -705,8 +717,9 @@ It had been turned off because rose was only ever a measurement winner, never
 judged on looks, and it did not hold up in huge files (rule 4). Living with the
 String collision was preferred at the time.
 
-`@property` is a **different group** and is still on the theme default, where it
-exactly duplicates Function `#359ee9`. It covers struct-literal keys, object/dict
+`@property` is a **different group** and is still on the theme default, a link to
+`Identifier`, so it exactly duplicates Function (`#61afef` today, `#359ee9` when
+this was written). It covers struct-literal keys, object/dict
 keys and JSX attributes (`@tag.attribute` links to it), so a TS `mode: 'x'` still
 renders its key in the function colour. It needs a role of its own before being
 recoloured, not `palette.member` — the two land on the same line constantly and
@@ -726,7 +739,8 @@ re-measure anything that was close to keyword.
 | `rose_cool` | `#ac82b7` | h320 | — |
 | `mauve` | `#c49ac6` | L\* 68.7 | rejected, above String and Function |
 | `violet` | `#9b9fec` | L\* 67.9 | rejected, above the accent band |
-| `tokyonight` | `#73daca` | dE 15.7 | rejected, 5° from String cyan |
+| `tokyonight` | `#73daca` | dE 15.7 | rejected, 5° from String cyan (strings were cyan then) |
+| `tokyonitght_cyan_S40` | `#77c5b9` | 8.95:1 on `#171716` | **LIVE.** `#73daca` at 40% saturation. Strings are green now, so the old String clash no longer applies |
 
 Non-purple families measured and rejected on collisions: green-teal hits keyword
 at h135 (20.8) and String from h150 on (15.9 falling to 10.6); tan hits
@@ -786,7 +800,8 @@ marks where a string stops being text and becomes an expression, so it carries
 meaning and the "punctuation carrying no meaning worth a hue" rule does not apply.
 
 It also has to survive being read **inside** the string colour, which is the
-measurement that settled it. Separation from `@string` cyan `#29a298`: copper
+measurement that settled it (strings were cyan then; green `#9ece6a` now).
+Separation from `@string` cyan `#29a298`: copper
 46.9, the accent yellow 32.9, the neutral grey only 17.7. It was grouped with the
 brackets in the first cut of the 2026-09-05 rebuild and moved out because the
 marker was disappearing into the string.
@@ -829,10 +844,10 @@ the winner. Each of these is a per-language pin, not a preference.
   `package main` read as diagnostics. `@keyword.operator` → `@operator` →
   `Operator`, which goes neutral, taking `and`/`or`/`not` with it.
 - **`@module`** links to `Include` → `PreProc` → red500 at 4.01:1, same
-  diagnostics problem in every language except Go. Painted `c.base2` (`#ede7d3`),
-  which is not byte-identical to the `#eee8d5` the old Go-only override
-  hardcoded, but dE2000 0.45 apart (below just-noticeable), so Go is unchanged in
-  practice.
+  diagnostics problem in every language except Go. **Painted with
+  `palette.body` since 2026-11-25** (`#b1bebf`). Before that it was `c.base2`
+  (`#ede7d3`), the brightest ink on screen, a cream outlier in Go signatures
+  (`*slog.Logger`).
 - **`@attribute` fell through to the error red** (fixed 2026-09-08). Decorators
   -- Python's `@dataclass`, and the TS/NestJS/Angular `@Injectable()` family --
   link `@attribute` -> `PreProc` -> `#db302d`, which is byte-identical to
@@ -855,9 +870,12 @@ the winner. Each of these is a per-language pin, not a preference.
 
   It **cannot** be fixed with a highlight override, because the grammar gives an
   object key and a member *access* the same capture name. So
-  `after/queries/{typescript,tsx,javascript,lua,terraform}/highlights.scm`
-  re-capture the key position as `@variable.member.key`, which `init.lua` links
-  to `@string`. Member access (`obj.attr`, `var.environment`,
+  `after/queries/{typescript,tsx,javascript,lua,terraform,go}/highlights.scm`
+  re-capture the key position as `@variable.member.key`. `init.lua` linked it
+  to `@string` when this was written; **today it links to `@variable.member`**
+  (`hl["@variable.member.key"]`, since 2026-09-24), with per-language
+  exceptions in `init.lua`: Go keys painted the member cyan directly, and
+  Terraform/HCL keys linked to `@property`. Member access (`obj.attr`, `var.environment`,
   `aws_s3_bucket.artifacts.arn`, `t.field`) keeps `@variable.member` and stays on
   the member colour — verified per language.
 
@@ -867,9 +885,11 @@ the winner. Each of these is a per-language pin, not a preference.
   query file error out**, not just that pattern — which is why the javascript
   file has no `property_signature` rule (TypeScript-only node).
 
-  Keys are linked to `@string` so a key sits with the value it introduces; the
-  one-line alternative is `{ link = "@variable.member" }`, which puts keys on the
-  member colour and keeps key and value distinct.
+  Keys were first linked to `@string` so a key sat with the value it introduces.
+  The live choice since 2026-09-24 is `{ link = "@variable.member" }`, which puts
+  keys on the member colour and keeps key and value distinct. Trap: giving
+  `member` its own colour moves every object key with it (the 2026-09-08 salmon
+  flood).
 
   Python and Go were left alone deliberately: there the quoted form is a genuine
   string literal used as a key (`d = {'a': 1}`, `map[string]int{"a": 1}`) rather
@@ -893,7 +913,16 @@ the winner. Each of these is a per-language pin, not a preference.
 
 ### Background: one value, one legitimate `on_colors`
 
-The theme is **opaque** since 2026-09-04, background from `lua/config/ui.lua`.
+Background from `lua/config/ui.lua` (`#171716` since 2026-11-09). The theme was
+**opaque** from 2026-09-04 and is **transparent again since 2026-11-13**
+(`TRANSPARENT = not vim.g.neovide`, so Neovide stays opaque). The `on_colors`
+assignments below still matter under transparency: floats, sidebars and popups
+keep painting their own background.
+
+Since 2026-10-29 `on_colors` also re-points the dark ramp at the background
+(`base04` = `surface.panel`, `base03` = `surface.raised`, `base02` =
+`surface.selection`) and then re-derives `bg_popup` and `bg_highlight`, because
+the theme derives those two before the hook runs.
 `on_colors` is banned for the syntax ramp but correct for the background: the ban
 is about names shared with the UI (`green500`, `orange500`, `blue500`,
 `cyan500`), where a syntax choice silently repaints git signs and diagnostics.
@@ -947,6 +976,16 @@ violet now, but punctuation is warm, so the collision argument still holds). The
 gutter read as **content competing with code** rather than as chrome, which is
 what makes relative-jump numbers tiring to scan.
 
+**Live today: `#5b5a56`**, a warm grey in the same family as the comment colour
+(2.60:1 on `#171716`). Its stop rule is the gap to `comment`; `#575652` is the
+fallback one step down. History: `#2d3f43` -> `#3d555b` on 2026-09-23 on the
+teal background, then `#5b5a56` on 2026-11-08 to match the warm `#131312`
+background and the `neutral` comment. (The stop rule was set against `neutral`
+`#7d7b77`; comments are on `dimmer` `#5f767d` again since 2026-12-10, so the
+gutter-to-comment gap is smaller now. Re-measure before lifting the gutter.)
+The paragraphs below are the original teal-background reasoning; the rule
+(low chroma, match the relationship, not the hex) still holds.
+
 `#2d3f43` is a low-chroma cool grey on the background's own hue, and it reproduces
 tokyonight's **relationship** rather than its absolute value, which is the right
 invariant when the two backgrounds differ (L\* 5.2 here vs 10.1 there):
@@ -993,6 +1032,11 @@ text. VSCode runs that hierarchy the other way round, and the inversion is what
 made hover docs read as a wall of text. `c.fg` (`#839395`, L\* 59.8, 5.90:1) drops
 the prose 13.9 L\* below the signature's identifiers and still clears AA.
 
+**Live today: `body.base0` `#9eabac`** (7.58:1 on `#171716`,
+`hl.LspDocFloat` in `init.lua`). The 2026-09-22 step below was the one before
+it; the date of the move to `base0` is not recorded. Note the code comment above
+`hl.LspDocFloat` still argues against `base0`, so it is stale too.
+
 **RAISED 2026-09-22 to `body.faded` (`#919e9f`, L\* 64.1, 7.01:1).** `c.fg` is the
 theme's UPSTREAM body value, and this config repaints `Normal` from `palette.body`
 (`#a0b6b8`), so the doc surface had silently drifted 12.7 L\* below the editor's
@@ -1027,7 +1071,10 @@ lightness; it was left on the table because `faded` already existed as a rung.
 AA) and sits only 5 L\* off the comment colour. There is exactly one usable value
 below, so dimming is not a knob to tune.
 
-Border and title need **different weights**, which is the whole point:
+Border and title need **different weights**, which is the whole point. (Live
+today: `LspDocBorder` links to `FloatBorder`, which is the neutral `base02`
+`#333332` like every other ring, since 2026-10-29. The `yellow700` and
+`cyan700`/`cyan900` borders below are history.)
 
 - **border** is chrome, so it wants to be barely there. `yellow700` sits at
   2.33:1 against the float, in the same register as `BlinkCmpMenuBorder`'s
@@ -1040,6 +1087,11 @@ Border and title need **different weights**, which is the whole point:
   2026-08-10 and the title followed automatically. Left alone deliberately: it
   still reads fine, and the alternative is hardcoding a hex that stops tracking
   the palette.
+
+(Live today: there is no `LspDocInlineCode` group any more. `init.lua` paints
+`@markup.raw.markdown_inline` itself, `#8ab4d8` with `bg = NONE`, for every
+inline code span, and `RenderMarkdownCodeInline` links to it. The paragraph
+below describes the older, hover-only version.)
 
 `LspDocInlineCode` (`#8ab4d8`, `bg = NONE`) is the inline code spans inside a
 hover doc, the `"nil"` / `"number"` chips in a Lua signature. The theme paints
@@ -1059,9 +1111,11 @@ Uses `c.bg_popup`, **not** `c.bg_float`, for the whole family (`Pmenu`,
 2026-09-04, when `on_colors` repointed `bg_float` at the shared editor background,
 silently dragging the completion menu with it and leaving it with no panel of its
 own: measured, the menu interior and the code beside it were both `#031216`, so
-only the selected-row band separated them. `bg_popup` is still `base04`
-(`#001419`), exactly the darker background these had before, and it is the
-semantically right key. These are popups, not floats.
+only the selected-row band separated them. `bg_popup` is still `base04`, and it
+is the semantically right key. These are popups, not floats. (Was `#001419` on
+the teal background. Since 2026-10-29 `on_colors` sets `base04 =
+surface.panel`, `lift(bg, 0.03)`, and `bg_popup = c.base04`, so the menu panel is
+`#1e1e1d` on `#171716`.)
 
 ### Markdown headings
 
@@ -1073,9 +1127,13 @@ to treesitter (`foregrounds = {}`), so this is what paints them.
 
 ### Cursor line
 
-**LIVE at `#032732` since 2026-09-23.** It was tried on 2026-09-08, judged "not
-bad", parked at `bg = NONE`, and turned back on. The `cursorline` **option** is
-always on, so the highlight is the whole switch.
+**OFF (`bg = NONE`).** It was tried on 2026-09-08, judged "not bad", parked,
+turned on at `#032732` on 2026-09-23 and turned back off the same day: months of
+reading without a band had set the expectation (taste, not numbers). The
+`cursorline` **option** is always on, so the highlight is the whole switch; the
+commented `#032732` line in `init.lua` brings it back. The numbers below were
+measured on the teal background `#001014` and need re-measuring on `#171716`
+before reuse.
 
 `OilCursorLine` (`#063540`) and the outline panel's `CursorLine → Visual` remap
 stay: a LIST wants a heavier row marker than a text buffer, where the band has to
@@ -1088,7 +1146,7 @@ on the dead salmon build, against a different bg), it is one rung too light:
 
 | band | L\* | dL\* over bg | band/bg | worst accent | verdict |
 | --- | --- | --- | --- | --- | --- |
-| `#032732` | 13.8 | +10.0 | 1.236:1 | violet `#a17bcc` 4.64:1 | **live**, AA-safe |
+| `#032732` | 13.8 | +10.0 | 1.236:1 | violet `#a17bcc` 4.64:1 | the value to use if it comes back, AA-safe |
 | `#002839` | 14.5 | +10.7 | 1.257:1 | violet 4.57:1 | last AA-safe rung |
 | `#002c38` | 15.9 | +12.1 | 1.307:1 | violet 4.39:1 | theme default — **sub-AA** |
 | `#063540` | 19.9 | +16.1 | 1.467:1 | violet 3.91:1 | oil's list band |
@@ -1223,13 +1281,16 @@ a defect: it linked to `Define` → `#db302d`, byte-identical to `DiagnosticErro
 - `GrugFarResultsMatch` defaults to linking `DiffText`, which in this theme is a
   near-black green band (`green900`), so the match looks faded. Overridden with a
   vivid bg and dark fg. Cyan deliberately, so it never reads like a vim `/`
-  search hit: `Search` is yellow (`#b28500`), `IncSearch` is muted rose-red
-  (`#c75b6b`).
+  search hit: `Search` is yellow (`#b28500`), `IncSearch` is white on the
+  theme's orange500 (`#c94c16`).
 - `GrugFarResultsStats` ("N matches in M files") defaults to linking `Comment`,
   which is dim against the panel, so the total is hard to read. Forced to the
   theme's lightest fg.
 
 ### Open item: snacks picker match
+
+Still open on 2026-12-10 (`SnacksPickerMatch` links to `DiffText`, set from
+`set_snacks_hl()` in `lua/plugins/snacks.lua`).
 
 Setting `hl.SnacksPickerMatch` in `on_highlights` does **not** take effect:
 something re-applies it to `DiffText` after `on_highlights` runs (snacks
@@ -1285,7 +1346,12 @@ authored hex):
 | `solarized-osaka-custom-v1` | the copper build `custom-latest` replaced (2026-08-11 → 09-05) |
 | `solarized-osaka-custom-v2` | `custom-v1` on the warm keyword (yellow) |
 | `solarized-osaka-custom-v3` | `custom-v1` on the softer terracotta punctuation |
+| `solarized-osaka-custom-v4` | `custom-latest` as it stood at the end of the 2026-09-24 session (green strings, parked) |
 | `solarized-osaka-original` | upstream craftzdog, nothing of ours applied |
+
+`custom-swap` .. `custom-swap-6` also exist in `variants.lua`: A/B builds from
+2026-09-24, derived from `custom-v4`. They have no file in `colors/`, so
+`:colorscheme` cannot reach them until one is added.
 
 **`custom-latest` is a moving name and the numbered ones are not.** It always
 means "whatever we run today", so `config.lua` never has to be repointed and
@@ -1298,10 +1364,11 @@ values into the palette. Never edit a numbered build. The whole value of one is
 that it still renders what it rendered on the day it was named.
 
 The point of `original` is a reference build to diff against, and it is a precise
-thing: the **only** deviation this config makes from upstream is `on_highlights`.
-`transparent = true` is not ours, it is the plugin's own default. So `original` is
-exactly "the same theme with our `on_highlights` switched off", and any difference
-between it and `custom-latest` is one we introduced. It is deliberately not a full
+thing: `original` is exactly "the same theme with our `on_highlights` switched
+off", and any syntax difference between it and `custom-latest` is one we
+introduced. It does **not** undo the plugin-spec options: `transparent`
+(`TRANSPARENT`) and `on_colors` (background and dark ramp) stay applied, so
+`original` shows upstream syntax on our background, not stock upstream. It is deliberately not a full
 `config.setup({})`, which would also throw away anything the plugin spec sets for
 non-syntax reasons, making a visible difference ambiguous between ours and a
 side effect of the reset.
@@ -1370,13 +1437,16 @@ direction to fail, and the reason bare `solarized-osaka` must keep meaning
 Also listed in [`silent-failure-surfaces.md`](silent-failure-surfaces.md), and
 marked in code with `-- WARN: SILENT FAILURE`.
 
-- **`transparent` must be an explicit `false`.** The plugin defaults it to
-  `true`, so deleting or commenting the line re-enables transparency rather than
-  disabling it.
-- **`bg_popup` in `on_colors` is a no-op.** The theme writes `Pmenu` from
-  `c.base02` directly, so overriding `bg_popup` there changes nothing. It is
-  deliberately not set, and must stay that way, because the completion-menu family
-  in `on_highlights` is pointed at it precisely so the menu keeps a darker panel.
+- **`transparent` must be set explicitly.** The plugin defaults it to `true`, so
+  deleting or commenting the line re-enables transparency rather than disabling
+  it. Today it is `transparent = TRANSPARENT` (`not vim.g.neovide`).
+- **`bg_popup` in `on_colors` is not the key it looks like.** The theme writes
+  `Pmenu` from `c.base02` directly, so overriding `bg_popup` alone does not move
+  the native menu. It must stay EQUAL to `base04`: since 2026-10-29 `on_colors`
+  re-points `base04` and then sets `c.bg_popup = c.base04`, because the theme
+  derived `bg_popup` from the old `base04` before the hook ran. The
+  completion-menu family in `on_highlights` reads `bg_popup` so the menu keeps
+  its own panel.
 - **`bg_statusline` in `on_colors` is a no-op.** It looks like the key for the
   statusline and winbar and is not: the theme writes `StatusLine = { bg =
   c.base03 }` directly and links `WinBar` to it, so overriding it changes nothing
@@ -1384,7 +1454,10 @@ marked in code with `-- WARN: SILENT FAILURE`.
 - **A build role must be `false`, never `nil`.** `nil` is not a value in a Lua
   table, it is the absence of the key, so `variants.load` iterates with `pairs`,
   never sees it, and the override silently does not happen. The build renders as
-  if the line were not there. Applies to `delimiter`, `body`, `bracket`. Verified.
+  if the line were not there. Applies to every role whose "off" value is
+  `false` (`delimiter`, `body`, `bracket`, `separator`, `comment`,
+  `func_declaration`, `func_call`, `string`, `escape`, `import`, `field`, `go`).
+  Verified for the first three.
   (The related leak, a build's colour surviving into the next `:colorscheme`
   because `pairs` skipped a nil while restoring, is closed for these roles only
   because their defaults are real values rather than `nil`. Keep it that way.)
