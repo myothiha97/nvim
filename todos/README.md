@@ -121,6 +121,7 @@ Live colour values and the reasoning behind them are **not** here. See
 | [`basedpyright-standard-mode.md`](languages/basedpyright-standard-mode.md) | 2.4k strict-mode warnings make Python 3× costlier per key; `standard` mode: `j` 26.5 → 9.1 ms CPU. Behaviour change, your call | open |
 | [`ts-indent-whole-file-pass.md`](languages/ts-indent-whole-file-pass.md) | `o`/`<CR>` 150–170 ms in an 11.5k-line TSX file: treesitter indent walks the whole file after every edit | open |
 | [`format-on-save-foreign-style.md`](languages/format-on-save-foreign-style.md) | `:w` on an untouched file rewrites lines when the project uses gofmt/black (gofumpt/ruff here) | open |
+| [`go-info-command.md`](languages/go-info-command.md) | `:GoInfo` split with go env, project packages and deps, like the VS Code Go sidebar; draft included | open |
 
 ## ai
 
