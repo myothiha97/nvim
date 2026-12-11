@@ -35,6 +35,9 @@ local keywords = {
   -- on `todo` / `TODO`.
   TODO = { icon = " ", color = "hint" },
   todo_mine = { icon = " ", color = "hint", alt = { "todo", "Todo" } },
+  -- Your own review notes on code you are reading: AI-generated, a teammate's, or your own.
+  -- The key `comment` already matches `comment:`, so `alt` only adds the titlecase form.
+  comment = { icon = " ", color = "hint", alt = { "Comment" } },
   PERF = { icon = " ", alt = { "OPTIM", "PERFORMANCE", "OPTIMIZE", "Perf", "perf", "Opt" } },
   REFACTOR = { icon = " ", color = "default", alt = { "Refactor", "REF", "ref", "REFACTOR" } },
   HACK = { icon = " ", color = "warning" },
