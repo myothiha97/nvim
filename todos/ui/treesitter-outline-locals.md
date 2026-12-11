@@ -5,6 +5,12 @@
 > *inside* a function body, in Go specifically.
 >
 > Raised 2026-09-20 while comparing the outline against WebStorm's Structure pane.
+>
+> **Re-scope note (2026-12-10):** this file was written for the Trouble outline. Since
+> 2026-10-27 `<leader>cs` is aerial.nvim (`lua/plugins/aerial.lua`), so the
+> `trouble.lua` paths and the "Trouble custom source" fix path below no longer apply.
+> The gopls limit is a server fact and still holds for aerial's LSP backend. Re-check
+> whether aerial's treesitter backend already shows Go locals before planning a fix.
 
 ## Goal
 

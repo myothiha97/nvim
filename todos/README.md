@@ -16,6 +16,7 @@ acting on anything in this folder. During a freeze window, items here are
 | [`ui/`](#ui)               | editor surfaces: file browser, tabline, scrolling, keymaps |
 | [`languages/`](#languages) | LSP, formatters, debuggers, per-language support           |
 | [`ai/`](#ai)               | AI plugin configuration                                    |
+| [reviews](#reviews)        | whole-config audits and reviews, at the `todos/` root      |
 | [phase 2](#phase-2)        | larger planned features, specs live in `docs/phases/`      |
 | [`done/`](#done)           | shipped and verified; kept for the reasoning               |
 
@@ -73,6 +74,14 @@ is what requires an override to leave a trace here.
 | [`config-refactoring.md`](process/config-refactoring.md)       | unify LSP, folding, search/replace, diagnostics, debugging, code analysis into consistent shapes                                                               | open   |
 | [`october-cleanup.md`](process/october-cleanup.md) | dead code, stale comments/todos and live trials found in the October review; no behaviour change | open |
 
+## reviews
+
+| file | hook | status |
+| ---- | ---- | ------ |
+| [`config-audit-2026-09-09.md`](config-audit-2026-09-09.md) | grep-driven pattern sweep over ~5% of the config. Line refs and the "Copilot disabled" claim are 2026-09-09 state | record |
+| [`deep-config-review.md`](deep-config-review.md) | the real review plan: phase 0 done 2026-10-26 (baseline in `deep-config-review-baseline/`), phases 1-4 deferred. Sizes and skip list are stale | open |
+| [`deep-config-review-findings.md`](deep-config-review-findings.md) | findings from phase 0 and the Sept/Oct commit audit. Several items are already fixed in code (Copilot secret filter, `ttimeoutlen`, macro guard); re-check before acting | open |
+
 ## theme
 
 | file                                                                             | hook                                                                                                                                                                     | status        |
@@ -80,13 +89,12 @@ is what requires an override to leave a trace here.
 | [`syntax-palette-followups.md`](theme/syntax-palette-followups.md)               | the numbered palette items and their verdicts. Items 2, 6, 7 done; 3 dropped; 4, 5, 8 closed. Item 8 is the one `custom-latest` acts on                                  | mostly closed |
 | [`solarized-osaka-upstream-update.md`](theme/solarized-osaka-upstream-update.md) | upstream advertised a large refactor ending at `0df74ef`; our lock is `f675d9a`. Deferred to the checkpoint. The freeze is suspended (2026-11-11), so it is not blocked, but not urgent; update only if the theme is broken | open          |
 | [`lazy-border-match-snacks-picker.md`](theme/lazy-border-match-snacks-picker.md) | the `:Lazy` float is the one framed panel not wearing the snacks picker ring. lazy.nvim never remaps `FloatBorder`. Link the whole group, fg alone is invisible          | open          |
-| [`string-member-separation.md`](theme/string-member-separation.md)               | the LAST theme item: string/member colours: PARKED WIP in `custom-v4` + `custom-swap*`; live is back on cyan strings. Resume from the notes file                   | open          |
+| [`string-member-separation.md`](theme/string-member-separation.md)               | the LAST theme item: string/member colours: PARKED WIP in `custom-v4` + `custom-swap*`. Strings are live green since 2026-10-06; only the key/member colour is left. Resume from the notes file | open          |
 | [`palette-checkpoint-ideas.md`](theme/palette-checkpoint-ideas.md)             | one-line colour ideas parked (the palette closure is suspended since 2026-11-11); review at the 2026-12-31 checkpoint or earlier                                                                   | open          |
 | [`background-16181d-candidate.md`](theme/background-16181d-candidate.md)     | editor bg `#16181d` vs live `#131312`: measured, small comfort gain, no readability gain. Decide at the checkpoint                                                   | open          |
-| [`comment-no-italic.md`](theme/comment-no-italic.md)                             | drop the italic on comments, keep the colour. Same as E6 option 1 in `theme-enhancements.md`                                                                     | open          |
 | [`rainbow-brackets-and-operator-colours.md`](theme/rainbow-brackets-and-operator-colours.md) | rainbow bracket pairs plus a distinct operator colour. Plugin trial works in Lua/Go/Python, broken in JSX/TSX | open          |
 | [`colorscheme-review-2026-10-02-and-future-enhancement.md`](theme/colorscheme-review-2026-10-02-and-future-enhancement.md) | review of the custom-latest palette with a roadmap; reference for the checkpoint | record |
-| [`theme-enhancements.md`](theme/theme-enhancements.md) | proposed TSX/Go/Lua readability, font and background tweaks; not applied | open |
+| [`theme-enhancements.md`](theme/theme-enhancements.md) | TSX/Go/Lua readability, font and background tweaks. E1 and E6.1 done, E2/E3 partly done, E4/E5 open | partly done |
 
 Live colour values and the reasoning behind them are **not** here. See
 [`../notes/palette-reference.md`](../notes/palette-reference.md) (lean) and
@@ -111,10 +119,10 @@ Live colour values and the reasoning behind them are **not** here. See
 | [`snacks-explorer-as-file-browser.md`](ui/snacks-explorer-as-file-browser.md)   | built, kept for a week, then **REVERSED 2026-09-04** — `<leader>e` is oil.nvim again. Nothing in it was wrong, it just did not feel as smooth. `ENABLED = false`                                                                        | parked i |
 | [`snacks-file-tree-icon-legibility.md`](ui/snacks-file-tree-icon-legibility.md) | built, rejected on sight, reverted the same session. Kept for the measurements. The complaint still stands: `<leader>r` icons read too small to scan                                                                                    | parked   |
 | [`symbol-outline-split.md`](ui/symbol-outline-split.md) | split the Trouble outline into per-language modules. No longer needed: `<leader>cs` moved to aerial.nvim (PR #40, #44), so the Trouble outline is not the structure view any more | done (superseded) |
-| [`treesitter-outline-locals.md`](ui/treesitter-outline-locals.md)               | LOW. The outline cannot show symbols inside a Go func because gopls never reports them (measured). Needs a treesitter source. Answer "is it worth it" before starting                                                                   | open     |
+| [`treesitter-outline-locals.md`](ui/treesitter-outline-locals.md)               | LOW. The outline cannot show symbols inside a Go func because gopls never reports them (measured). Written for the Trouble outline; `<leader>cs` is aerial now, so re-scope first (check aerial's treesitter backend) | open     |
 | [`vscode-style-scrollbar.md`](ui/vscode-style-scrollbar.md) | scrollbar in terminal Neovim with diagnostic/git/search marks, via a plugin (none built in). Adds the first `WinScrolled` handler | done 2026-11-12 (nvim-scrollview, position only) |
 | [`conflict-marker-navigation.md`](ui/conflict-marker-navigation.md) | `]x` / `[x` jump between git conflict markers in any buffer; made by choice on request | done 2026-11-20 |
-| [`unstable-static-tabline.md`](ui/unstable-static-tabline.md)                   | HIGH, parked 2026-07-20. `lua/config/_unstable_tabline.lua` retained but not required. Blank strip at the top, design too basic                                                                                                         | parked   |
+| [`unstable-static-tabline.md`](ui/unstable-static-tabline.md)                   | superseded by bufferline.nvim (enabled 2026-11-13). `lua/config/_unstable_tabline.lua` is dead code, nothing requires it | done (superseded) |
 | [`bufferline-nvim-config-for-active-buffer-tabs.md`](ui/bufferline-nvim-config-for-active-buffer-tabs.md) | IDE-style buffer tabs. Live: bufferline.nvim, always shown, no italic (`lua/plugins/bufferline.lua`) | done |
 | [`tmux-nvim-pane-navigation.md`](ui/tmux-nvim-pane-navigation.md) | one grid for nvim splits and tmux panes. Live with Cmd+H/J/K/L (Ghostty `<M-h..l>`) instead of the planned `Ctrl+Space` (`lua/config/keymaps.lua`) | done |
 
@@ -132,6 +140,8 @@ Live colour values and the reasoning behind them are **not** here. See
 | [`basedpyright-standard-mode.md`](languages/basedpyright-standard-mode.md) | 2.4k strict-mode warnings make Python 3× costlier per key; `standard` mode: `j` 26.5 → 9.1 ms CPU. Behaviour change, your call | open |
 | [`ts-indent-whole-file-pass.md`](languages/ts-indent-whole-file-pass.md) | `o`/`<CR>` 150–170 ms in an 11.5k-line TSX file: treesitter indent walks the whole file after every edit | open |
 | [`format-on-save-foreign-style.md`](languages/format-on-save-foreign-style.md) | `:w` on an untouched file rewrites lines when the project uses gofmt/black (gofumpt/ruff here) | open |
+| [`known-issues-e2e-2026-12-03.md`](languages/known-issues-e2e-2026-12-03.md) | the 5 issues the 2026-12-03 E2E run left as is on purpose (Node 18, unsaved TSX imports, first `<leader>dd`, `<C-o>` register, first TSX open) | open |
+| [`go-info-command.md`](languages/go-info-command.md) | `:GoInfo` split with go env, project packages and deps, like the VS Code Go sidebar; draft included | open |
 
 ## ai
 
@@ -163,3 +173,5 @@ the checkpoint triage sees them. Run the ROI test (rules.md #9) on each.
 | [`makefile-formatter.md`](done/makefile-formatter.md)                 | conform `bake` (mbake) formats Makefiles on save; ~120 ms per save, Makefiles only                   |
 | [`quickfix-list-persistence.md`](done/quickfix-list-persistence.md)   | cwd-scoped JSON, bounded restore, pcall-wrapped I/O                                                  |
 | [`scroll-popup-without-focus.md`](done/scroll-popup-without-focus.md) | `<C-e>` / `<C-y>` scroll a visible doc popup without entering it; falls back to native when no popup |
+| [`comment-no-italic.md`](done/comment-no-italic.md)                   | comments upright, colour kept; live since 2026-11-08                                                 |
+| [`interface-colour-revisit.md`](done/interface-colour-revisit.md)     | closed 2026-11-27: the interface colour was dropped, interfaces use the type colour                  |

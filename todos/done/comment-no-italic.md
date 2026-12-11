@@ -2,9 +2,12 @@
 
 ## Status
 
-Open. Filed 2026-10-07, inside the freeze window (running to 2026-12-31). Nothing
-was applied to the config. Deferred because the palette is closed (`rules.md`),
-and that includes highlight styles.
+Done 2026-11-08: comments are upright, colour kept. Live as
+`styles.comments = { italic = false }` in `lua/colorschemes/solarized-osaka/init.lua`.
+Keywords went upright too on 2026-11-20. (Validated 2026-12-10.)
+
+Original status, kept for the record: open, filed 2026-10-07, deferred because the
+palette was closed at the time.
 
 ## The Idea
 

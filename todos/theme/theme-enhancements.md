@@ -1,7 +1,7 @@
 # Theme Enhancements — solarized-osaka (custom)
 
 - **Created:** 2026-10-06
-- **Status:** Proposed — not applied
+- **Status:** Partly done (checked 2026-12-10). E1 done (Ghostty cell height and font size). E6 option 1 done (comments upright since 2026-11-08). E2/E3 partly done (`@tag.attribute.*` and `@tag.builtin.*` handled in `init.lua`). E4 and E5 still open.
 - **Baseline build:** `custom-latest`
 - **Scope:** Readability for TSX, Go, Lua + font/spacing + background
 - **Gate:** Check against `neovim-config-change-gate.md` before applying anything (config is on the `trial-config-before-01-Jan-2027` branch).
