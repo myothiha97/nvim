@@ -111,7 +111,11 @@ local function jump(up)
   for i = 1, count do
     local l = (cur - 1 + (up and -i or i)) % count + 1
     local ok, start, _, kw = pcall(highlight.match, lines[l])
-    if ok and kw and not (config.options.highlight.comments_only and highlight.is_comment(buf, l - 1, start) == false) then
+    if
+      ok
+      and kw
+      and not (config.options.highlight.comments_only and highlight.is_comment(buf, l - 1, start) == false)
+    then
       vim.api.nvim_win_set_cursor(0, { l, start - 1 })
       return
     end
