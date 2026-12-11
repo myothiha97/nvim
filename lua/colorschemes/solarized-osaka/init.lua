@@ -1020,6 +1020,10 @@ return {
         hl.GitSignsDeleteInline = { bg = c.red900 }
         hl.GitSignsAddInline = { bg = "#0e3606" }
       end
+      -- A word that REPLACES another (a rename, not a pure insertion) is painted
+      -- with ChangeInline, and only on the added line. Left unset, it falls back
+      -- to gitsigns' `reverse`, so a red parameter showed as a red block.
+      hl.GitSignsChangeInline = hl.GitSignsAddInline
 
       -- Tab bar fill under transparency. The theme sets TabLineFill twice (grey
       -- in groups/editor.lua, colourless in groups/bufferline.lua) and merges

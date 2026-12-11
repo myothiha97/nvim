@@ -17,6 +17,11 @@ nvim.
 | `GitSignsAddPreview` | whole added line | links `DiffAdd`, `cyan900` `#103a3c` |
 | `GitSignsDeleteInline` | changed words on the deleted line | `reverse = true` |
 | `GitSignsAddInline` | changed words on the added line | `reverse = true` |
+| `GitSignsChangeInline` | words on the added line that replace a deleted word | `reverse = true` |
+
+`GitSignsChangeInline` always takes the `GitSignsAddInline` value. Missing it
+until 2026-12-11 made a renamed word show as a block of its own syntax colour
+(a red parameter became a red block), while pure insertions looked right.
 
 `DiffAdd` / `DiffDelete` are never changed here: they also drive vimdiff and
 other diff views. Only the `GitSigns*Preview` / `*Inline` groups are touched.
