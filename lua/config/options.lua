@@ -37,7 +37,7 @@ local SCROLLOFF_MAX = 12
 local SCROLLOFF_FIXED = 0
 
 local function update_scrolloff()
-  if SCROLLOFF_FIXED then
+  if SCROLLOFF_FIXED ~= nil then -- explicit; in Lua 0 is truthy anyway (only nil/false are falsy)
     vim.o.scrolloff = SCROLLOFF_FIXED
     return
   end
