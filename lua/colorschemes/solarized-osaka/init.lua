@@ -654,9 +654,10 @@ return {
       -- With `number` + `relativenumber` both on, LineNrAbove/Below carry almost
       -- the whole gutter and the cursor's own row is `CursorLineNr` below.
       local gutter_fg = "#5b5a56"
-      hl.LineNr = { fg = gutter_fg }
-      hl.LineNrAbove = { fg = gutter_fg }
-      hl.LineNrBelow = { fg = gutter_fg }
+      local comment_color = palette.variants.comment.dimmest
+      hl.LineNr = { fg = comment_color }
+      hl.LineNrAbove = { fg = comment_color }
+      hl.LineNrBelow = { fg = comment_color }
 
       -- Current-line band, OFF. Turned on 2026-09-23 and turned back off the same
       -- day -- not on the numbers, which were fine, but because months of reading

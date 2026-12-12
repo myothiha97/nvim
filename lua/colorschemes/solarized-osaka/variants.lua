@@ -227,7 +227,9 @@ local builds = {
       -- 2026-12-10: back on `dimmer` after some use with `neutral`; `dimmer` is
       -- more clearly separated from the #171716 background.
       -- comment = palette.variants.comment.neutral,
-      comment = palette.variants.comment.dimmer,
+      -- comment = palette.variants.comment.dimmer,
+
+      comment = palette.variants.comment.dim,
     },
   },
 
