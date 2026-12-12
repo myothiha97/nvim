@@ -35,6 +35,9 @@ local keywords = {
   -- on `todo` / `TODO`.
   TODO = { icon = " ", color = "hint" },
   todo_mine = { icon = " ", color = "hint", alt = { "todo", "Todo" } },
+  -- Your own review notes on code you are reading: AI-generated, a teammate's, or your own.
+  -- The key `comment` already matches `comment:`, so `alt` only adds the titlecase form.
+  comment = { icon = " ", color = "hint", alt = { "Comment" } },
   PERF = { icon = " ", alt = { "OPTIM", "PERFORMANCE", "OPTIMIZE", "Perf", "perf", "Opt" } },
   REFACTOR = { icon = " ", color = "default", alt = { "Refactor", "REF", "ref", "REFACTOR" } },
   HACK = { icon = " ", color = "warning" },
@@ -111,7 +114,11 @@ local function jump(up)
   for i = 1, count do
     local l = (cur - 1 + (up and -i or i)) % count + 1
     local ok, start, _, kw = pcall(highlight.match, lines[l])
-    if ok and kw and not (config.options.highlight.comments_only and highlight.is_comment(buf, l - 1, start) == false) then
+    if
+      ok
+      and kw
+      and not (config.options.highlight.comments_only and highlight.is_comment(buf, l - 1, start) == false)
+    then
       vim.api.nvim_win_set_cursor(0, { l, start - 1 })
       return
     end
