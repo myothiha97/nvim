@@ -118,12 +118,38 @@ local function update()
   marked_buf = buf
 end
 
+local enabled = false
+
+function M.is_enabled()
+  return enabled
+end
+
 function M.setup()
   local group = vim.api.nvim_create_augroup("bracket_match", { clear = true })
   -- Normal mode only. In insert mode the cursor sits BETWEEN characters, and a
   -- pair lighting up on every typed bracket is the noise this avoids.
   vim.api.nvim_create_autocmd("CursorMoved", { group = group, callback = update })
   vim.api.nvim_create_autocmd({ "InsertEnter", "BufLeave", "WinLeave" }, { group = group, callback = clear })
+  enabled = true
+end
+
+-- Off removes the autocmds entirely, so a disabled highlight costs nothing per
+-- move. Clearing the augroup is the same call setup() uses to reset it.
+function M.disable()
+  vim.api.nvim_create_augroup("bracket_match", { clear = true })
+  clear()
+  enabled = false
+end
+
+-- Live on/off (<leader>ub). Turning it on paints the current position at once
+-- instead of waiting for the next cursor move.
+function M.set(on)
+  if on then
+    M.setup()
+    update()
+  else
+    M.disable()
+  end
 end
 
 return M

@@ -550,6 +550,22 @@ Snacks.toggle
   })
   :map("<leader>uv")
 
+-- Matching-bracket highlight (config/bracket-match.lua), OFF by default. Takes
+-- <leader>ub from LazyVim's "Dark Background" toggle on purpose: this theme is
+-- dark-only, so a light background is never wanted (it also errors in
+-- solarized-osaka). Per session, not saved: every session starts off.
+Snacks.toggle
+  .new({
+    name = "Bracket Match",
+    get = function()
+      return require("config.bracket-match").is_enabled()
+    end,
+    set = function(on)
+      require("config.bracket-match").set(on)
+    end,
+  })
+  :map("<leader>ub")
+
 -- Tab in normal mode: accept a cursortab edit or jump if one is showing, else
 -- accept NES if pending, else focus float, else native jumplist forward (the
 -- built-in <C-i> behavior, since <Tab> and <C-i> share the same byte in the

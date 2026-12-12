@@ -106,8 +106,9 @@ return {
       end
       return range
     end
-
-    require("config.bracket-match").setup()
+    -- Do NOT start config.bracket-match here: it is off by default and only
+    -- <leader>ub turns it on. A setup() call here would switch it back on
+    -- whenever ibl loads or is reloaded.
   end,
   -- Neutral greys read by ROLE from config/ui.lua, so they follow the background.
   -- Idle guides sit just above the background; the active scope takes
