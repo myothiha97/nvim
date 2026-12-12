@@ -24,7 +24,12 @@ local GITSIGNS_WORDS = "dark"
 -- renders BLACK, and so does every cell without a background (the blank winbar row
 -- in the oil popup was one). Neovide makes the solid background see-through itself
 -- (`neovide_normal_opacity` in config/neovide.lua).
-local TRANSPARENT = not vim.g.neovide
+--
+-- OPAQUE since 2026-12-12. Transparent let Ghostty's background (and the desktop
+-- behind it, at background-opacity < 1) show through the editor while panels
+-- and floats painted `ui.bg`, so the two never matched and contrast varied.
+-- Opaque gives one solid surface painted from config/ui.lua.
+local TRANSPARENT = false
 
 return {
   "craftzdog/solarized-osaka.nvim",
@@ -481,8 +486,9 @@ return {
         -- markdown code blocks (`@markup.raw.block.markdown`) and :help examples
         -- fall back to it, so moving `String` repainted every doc code block in
         -- the string colour (Lua hovers: the indented blocks from Vim's docs).
-        -- Code is not a string literal: pinned to the cyan it had before.
-        hl["@markup.raw"] = { fg = c.cyan500 }
+        -- Code is not a string literal. Was pinned to cyan500 (APCA Lc ~42, the
+        -- dimmest text in a hover) until 2026-12-12; now the shared body text.
+        hl["@markup.raw"] = { fg = ui_color.text.primary }
       end
 
       -- Go-only overrides (`palette.go`, a table of role -> value), so a build
@@ -813,7 +819,12 @@ return {
       -- Not `palette.body` itself: prose matching code exactly removes the cue
       -- that the float is a different surface. Not `base0` either -- that is the
       -- file-list value, and 8.19:1 read brighter than a doc needs to be.
-      hl.LspDocFloat = { fg = palette.variants.body.base0 or c.fg, bg = c.bg_float }
+      --
+      -- SUPERSEDED 2026-12-12: hover prose now uses the shared `ui.text.primary`.
+      -- Dimmed prose measured APCA Lc 54, below even the ~60 label target, and a
+      -- doc is read word by word. The float's border already marks it as a
+      -- separate surface, so dimming the text bought nothing.
+      hl.LspDocFloat = { fg = ui_color.text.primary, bg = c.bg_float }
       -- FLOAT BORDERS, 2026-09-22, by preference. Both surfaces moved off the
       -- theme's `yellow700` (#664c00) to `c.cyan700` -- the faded end of the same
       -- cyan ramp the string green `cyan500` sits on, read by theme key rather
@@ -888,7 +899,7 @@ return {
       -- Completion doc: the same background and border as the menu beside it, so
       -- the pair reads as one popup. Was teal `bg_popup` with a `palette.type`
       -- border until 2026-10-29.
-      hl.BlinkCmpDoc = { fg = c.base1, bg = c.bg }
+      hl.BlinkCmpDoc = { fg = ui_color.text.primary, bg = c.bg }
       hl.BlinkCmpDocBorder = { fg = c.base02, bg = c.bg }
 
       -- Snippet fields: no fill. Nvim links both to `Visual`, so the text typed
@@ -901,13 +912,14 @@ return {
       -- hl.BlinkCmpMenu = { fg = c.base1, bg = c.bg_popup } -- current live values
       -- hl.BlinkCmpMenuBorder = { fg = c.base02, bg = c.bg_popup } - current live values
       -- On the editor background, so it follows `bg` instead of a fixed value.
-      hl.BlinkCmpMenu = { fg = c.base1, bg = c.bg }
+      -- Text from `ui.text.primary` since 2026-12-12 (was base1, APCA Lc 61).
+      hl.BlinkCmpMenu = { fg = ui_color.text.primary, bg = c.bg }
       hl.BlinkCmpMenuBorder = { fg = c.base02, bg = c.bg }
       hl.BlinkCmpMenuSelection = { fg = c.base2, bg = ui_color.surface.list_cursor, bold = true }
-      hl.BlinkCmpLabel = { fg = c.base1, bg = c.none }
+      hl.BlinkCmpLabel = { fg = ui_color.text.primary, bg = c.none }
       hl.BlinkCmpLabelMatch = { fg = c.blue300, bg = c.none }
 
-      hl.Pmenu = { fg = c.base1, bg = c.bg_popup }
+      hl.Pmenu = { fg = ui_color.text.primary, bg = c.bg_popup }
       hl.PmenuSel = { fg = c.base2, bg = ui_color.surface.list_cursor, bold = true }
       hl.PmenuSbar = { bg = c.bg_highlight }
       hl.PmenuThumb = { bg = c.base01 }

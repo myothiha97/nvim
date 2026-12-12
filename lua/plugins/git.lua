@@ -254,18 +254,23 @@ return {
         -- Hunk navigation. NOTE: ]c/[c were previously treesitter class-start moves
         -- (freed in plugins/treesitter.lua); repurposed here for hunks. Inside a diff
         -- split they fall back to native ]c/[c (next/prev diff change) via normal!.
+        -- Both recenter when the hunk lands near the window edge (config/center.lua,
+        -- 2026-12-12: scrolloff is 0). nav_hunk is async, hence its callback.
+        local center = require("config.center")
         local function next_hunk()
           if vim.wo.diff then
             vim.cmd.normal({ "]c", bang = true })
+            center.if_edge()
           else
-            gs.nav_hunk("next")
+            gs.nav_hunk("next", nil, vim.schedule_wrap(center.if_edge))
           end
         end
         local function prev_hunk()
           if vim.wo.diff then
             vim.cmd.normal({ "[c", bang = true })
+            center.if_edge()
           else
-            gs.nav_hunk("prev")
+            gs.nav_hunk("prev", nil, vim.schedule_wrap(center.if_edge))
           end
         end
         map("n", "]c", next_hunk, "Next hunk")

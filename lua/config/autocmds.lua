@@ -148,3 +148,21 @@ vim.api.nvim_create_autocmd("ModeChanged", {
     end)
   end,
 })
+
+-- ── Matching-bracket highlight, independent of indent-blankline ────────────
+-- config/bracket-match.lua used to be started from plugins/indent-blank-line.lua
+-- (its `config`, plus `MatchParen` in its `init`). Disabling that plugin
+-- (2026-12-12) silently removed the bracket highlight too, and the built-in
+-- matchparen is off (init.lua). Started here so it no longer rides on ibl.
+-- setup() clears its own augroup, so a second call from ibl, if it is ever
+-- re-enabled, is harmless.
+require("config.bracket-match").setup()
+
+local function set_matchparen()
+  vim.api.nvim_set_hl(0, "MatchParen", { bg = require("config.ui").surface.guide, bold = true })
+end
+set_matchparen()
+vim.api.nvim_create_autocmd("ColorScheme", {
+  group = vim.api.nvim_create_augroup("matchparen_color", { clear = true }),
+  callback = set_matchparen,
+})

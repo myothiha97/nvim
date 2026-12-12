@@ -120,6 +120,7 @@ local function jump(up)
       and not (config.options.highlight.comments_only and highlight.is_comment(buf, l - 1, start) == false)
     then
       vim.api.nvim_win_set_cursor(0, { l, start - 1 })
+      require("config.center").if_edge() -- scrolloff is 0, see config/center.lua
       return
     end
   end
