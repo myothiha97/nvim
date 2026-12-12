@@ -153,10 +153,10 @@ vim.api.nvim_create_autocmd("ModeChanged", {
 -- config/bracket-match.lua used to be started from plugins/indent-blank-line.lua
 -- (its `config`, plus `MatchParen` in its `init`). Disabling that plugin
 -- (2026-12-12) silently removed the bracket highlight too, and the built-in
--- matchparen is off (init.lua). Started here so it no longer rides on ibl.
--- setup() clears its own augroup, so a second call from ibl, if it is ever
--- re-enabled, is harmless.
-require("config.bracket-match").setup()
+-- matchparen is off (init.lua). It no longer rides on ibl.
+-- OFF by default since 2026-12-12: <leader>ub turns it on when needed
+-- (config/keymaps.lua). Not saved, so every session starts off. Only the
+-- MatchParen colour is set here; nothing runs on cursor moves until it is on.
 
 local function set_matchparen()
   vim.api.nvim_set_hl(0, "MatchParen", { bg = require("config.ui").surface.guide, bold = true })
