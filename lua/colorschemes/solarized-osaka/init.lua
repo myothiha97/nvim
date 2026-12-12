@@ -641,6 +641,13 @@ return {
       -- the ~10 blur band. The comment's 2026-11-08 raise is what made room for
       -- this step; do not lift the gutter again without lifting comments first.
       --
+      -- 2026-12-12: back on #5b5a56 after a stretch on the comment ladder's
+      -- `dimmest` (#5a7178, only 4 L* under the comment). Comments are now `dim`
+      -- (#647b82, L* 50.1): the gap is 11.9 L*, still above the blur band. On
+      -- #171716: L* 38.2, C* 2.5, 2.60:1. The blue-grey #4c5f65 (L* 39.0, C* 8.1,
+      -- 2.68:1) was offered to match the comment hue; the warm grey won because
+      -- its low chroma reads as more faded.
+      --
       -- Dose is not the risk here. The gutter is about 5.7% of visible glyphs and
       -- sits in its own column, so the eye can drop it. What to watch for instead
       -- is MOTION: `relativenumber` redraws the whole column on every cursor move,
@@ -654,10 +661,9 @@ return {
       -- With `number` + `relativenumber` both on, LineNrAbove/Below carry almost
       -- the whole gutter and the cursor's own row is `CursorLineNr` below.
       local gutter_fg = "#5b5a56"
-      local comment_color = palette.variants.comment.dimmest
-      hl.LineNr = { fg = comment_color }
-      hl.LineNrAbove = { fg = comment_color }
-      hl.LineNrBelow = { fg = comment_color }
+      hl.LineNr = { fg = gutter_fg }
+      hl.LineNrAbove = { fg = gutter_fg }
+      hl.LineNrBelow = { fg = gutter_fg }
 
       -- Current-line band, OFF. Turned on 2026-09-23 and turned back off the same
       -- day -- not on the numbers, which were fine, but because months of reading
