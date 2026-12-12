@@ -19,18 +19,38 @@ vim.o.number = true
 --   smaller screen     40-50 rows  -> 8-10
 --   external display   60+ rows    -> 12
 -- Tune the feel with SCROLLOFF_DIVISOR (lower = bigger margin), and the limits
--- with SCROLLOFF_MIN / SCROLLOFF_MAX. To go back to a fixed value, delete the
--- autocmd and set `vim.o.scrolloff = <n>`.
+-- with SCROLLOFF_MIN / SCROLLOFF_MAX. For a fixed value instead, set
+-- SCROLLOFF_FIXED below; set it back to nil to return to the adaptive rule.
 --
 -- `lines` is the whole editor (one tmux pane), not one split. A short split is
 -- fine anyway: Neovim caps scrolloff at half the window height.
--- SUPERSEDED 2026-12-12: scrolloff is 0. Reading is mostly done by scrolling
--- (<C-e>/<C-y>, the wheel), and any margin drags the cursor along with the view.
--- 0 leaves the cursor in place until it reaches the window edge, like VS Code
+local SCROLLOFF_DIVISOR = 5
+local SCROLLOFF_MIN = 4
+local SCROLLOFF_MAX = 12
+
+-- FIXED OVERRIDE (2026-12-12): a number pins scrolloff to it on every resize;
+-- nil uses the adaptive rule above. Set to 0 because reading is mostly done by
+-- scrolling (<C-e>/<C-y>, the wheel) and any margin drags the cursor along with
+-- the view; 0 leaves it in place until the window edge, like VS Code
 -- (cursorSurroundingLines = 0). Jumps still land with context: search, hunks,
--- diagnostics, todos and gd recenter near the edge (config/center.lua). The
--- adaptive 1/5-of-rows rule above is history.
-vim.o.scrolloff = 0
+-- diagnostics, todos and gd recenter near the edge (config/center.lua).
+local SCROLLOFF_FIXED = 0
+
+local function update_scrolloff()
+  if SCROLLOFF_FIXED then
+    vim.o.scrolloff = SCROLLOFF_FIXED
+    return
+  end
+  local value = math.floor(vim.o.lines / SCROLLOFF_DIVISOR)
+  vim.o.scrolloff = math.max(SCROLLOFF_MIN, math.min(SCROLLOFF_MAX, value))
+end
+
+update_scrolloff()
+-- Fires only when the terminal size changes, never while typing or moving.
+vim.api.nvim_create_autocmd("VimResized", {
+  group = vim.api.nvim_create_augroup("adaptive_scrolloff", { clear = true }),
+  callback = update_scrolloff,
+})
 
 -- smoothscroll only has any effect when a window has `wrap = true`. Our code
 -- editing uses `wrap = false` (see below), so this option is inert there — it
