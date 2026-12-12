@@ -500,6 +500,7 @@ return {
                         lnum = line_count
                       end
                       vim.api.nvim_win_set_cursor(0, { lnum, math.max(0, col) })
+                      require("config.center").if_edge() -- scrolloff is 0, see config/center.lua
                     end)
                   else
                     vim.fn.setqflist({}, " ", { title = "LSP Definitions", items = items })

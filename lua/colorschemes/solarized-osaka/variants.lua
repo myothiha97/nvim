@@ -120,7 +120,9 @@ local builds = {
       -- they used to be pinned to base0 separately, which this change would have
       -- left a bare JND away from body. Ladder and rejects in palette.lua.
       -- body = palette.variants.body.tinted, -- current live
-      body = palette.variants.body.brighter, -- start trialling from 07 Oct 2026
+      -- body = palette.variants.body.brighter, -- 2026-10-07 to 2026-12-12 (APCA Lc 65)
+      -- 2026-12-12: from the shared text role, so every reading surface follows it.
+      body = ui.text.primary,
 
       -- NOTE: future enhancement
       -- Consider using a distinct blue for functions and other symbols in the future,

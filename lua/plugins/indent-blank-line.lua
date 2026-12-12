@@ -1,6 +1,10 @@
 return {
   "lukas-reineke/indent-blankline.nvim",
   main = "ibl",
+  -- DISABLED 2026-12-12: the guides are one more layer of vertical lines competing
+  -- with the code; reading was cleaner without them. Matching-bracket highlight
+  -- no longer depends on this spec: config/autocmds.lua starts it on its own.
+  enabled = false,
   -- Enabled 2026-11-20 to tell nested block scopes apart. Chosen over snacks'
   -- indent, which stays off in snacks.lua: do not enable both, or every guide
   -- is drawn twice.

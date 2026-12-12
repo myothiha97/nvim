@@ -356,6 +356,53 @@ vim.keymap.set({ "n", "v" }, "<C-u>", "<C-u>zz", { desc = "Scroll Up and Recente
 vim.keymap.set({ "n", "v" }, "<C-f>", "<C-f>zz", { desc = "Scroll Down Page and Recenter" })
 vim.keymap.set({ "n", "v" }, "<C-b>", "<C-b>zz", { desc = "Scroll Up Page and Recenter" })
 
+-- ── Jumps recenter when they land near the edge (2026-12-12) ───────────────
+-- The companion to scrolloff = 0 (config/options.lua). See config/center.lua.
+-- Other jump families call the same helper: hunks ]c/[c (plugins/git.lua),
+-- todos tt/tp (plugins/todo-comments.lua), gd (plugins/lsp.lua).
+local center = require("config.center")
+
+-- n / N keep LazyVim's rule that `n` always searches forward and `N` backward,
+-- even after a `?` search (plain "nzzzv" flips direction there). The recenter
+-- runs as typed keys AFTER the motion, not inside a function, so `:noh` and
+-- search highlighting behave normally. Operator-pending mode keeps LazyVim's
+-- own mapping (no recenter mid-operator).
+vim.keymap.set({ "n", "x" }, "n", "'Nn'[v:searchforward].'zv" .. center.keys .. "'", { expr = true, desc = "Next Search Result" })
+vim.keymap.set({ "n", "x" }, "N", "'nN'[v:searchforward].'zv" .. center.keys .. "'", { expr = true, desc = "Prev Search Result" })
+vim.keymap.set("n", "*", "*zv" .. center.keys, { desc = "Search Word Forward" })
+vim.keymap.set("n", "#", "#zv" .. center.keys, { desc = "Search Word Backward" })
+-- The first match of a /foo or ?foo search. An autocmd rather than a cmdline
+-- <CR> mapping, so it cannot collide with blink's cmdline keymaps. Fires once
+-- per search on leaving the cmdline (never per keystroke); skipped on <Esc>.
+vim.api.nvim_create_autocmd("CmdlineLeave", {
+  group = vim.api.nvim_create_augroup("search_recenter", { clear = true }),
+  pattern = { "/", "?" },
+  callback = function()
+    if not vim.v.event.abort then
+      vim.schedule(center.if_edge)
+    end
+  end,
+})
+
+-- Diagnostics: LazyVim's ]d [d ]e [e ]w [w, re-declared so the jump recenters.
+-- The float opens AFTER the recenter: it is anchored to the cursor's screen
+-- position when created, so opening it first would leave it behind.
+local function diagnostic_goto(next, severity)
+  return function()
+    local d = vim.diagnostic.jump({ count = (next and 1 or -1) * vim.v.count1, severity = severity })
+    if d then
+      center.if_edge()
+      vim.diagnostic.open_float()
+    end
+  end
+end
+vim.keymap.set("n", "]d", diagnostic_goto(true), { desc = "Next Diagnostic" })
+vim.keymap.set("n", "[d", diagnostic_goto(false), { desc = "Prev Diagnostic" })
+vim.keymap.set("n", "]e", diagnostic_goto(true, vim.diagnostic.severity.ERROR), { desc = "Next Error" })
+vim.keymap.set("n", "[e", diagnostic_goto(false, vim.diagnostic.severity.ERROR), { desc = "Prev Error" })
+vim.keymap.set("n", "]w", diagnostic_goto(true, vim.diagnostic.severity.WARN), { desc = "Next Warning" })
+vim.keymap.set("n", "[w", diagnostic_goto(false, vim.diagnostic.severity.WARN), { desc = "Prev Warning" })
+
 -- <C-e> / <C-y>: scroll a visible LSP doc popup (hover, signature help) in
 -- place without moving focus into it. Semantically a match: <C-e>/<C-y> are
 -- vim's "scroll viewport by N lines without moving cursor" keys — ideal for

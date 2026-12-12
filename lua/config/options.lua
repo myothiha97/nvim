@@ -24,21 +24,13 @@ vim.o.number = true
 --
 -- `lines` is the whole editor (one tmux pane), not one split. A short split is
 -- fine anyway: Neovim caps scrolloff at half the window height.
-local SCROLLOFF_DIVISOR = 5
-local SCROLLOFF_MIN = 4
-local SCROLLOFF_MAX = 12
-
-local function update_scrolloff()
-  local value = math.floor(vim.o.lines / SCROLLOFF_DIVISOR)
-  vim.o.scrolloff = math.max(SCROLLOFF_MIN, math.min(SCROLLOFF_MAX, value))
-end
-
-update_scrolloff()
--- Fires only when the terminal size changes, never while typing or moving.
-vim.api.nvim_create_autocmd("VimResized", {
-  group = vim.api.nvim_create_augroup("adaptive_scrolloff", { clear = true }),
-  callback = update_scrolloff,
-})
+-- SUPERSEDED 2026-12-12: scrolloff is 0. Reading is mostly done by scrolling
+-- (<C-e>/<C-y>, the wheel), and any margin drags the cursor along with the view.
+-- 0 leaves the cursor in place until it reaches the window edge, like VS Code
+-- (cursorSurroundingLines = 0). Jumps still land with context: search, hunks,
+-- diagnostics, todos and gd recenter near the edge (config/center.lua). The
+-- adaptive 1/5-of-rows rule above is history.
+vim.o.scrolloff = 0
 
 -- smoothscroll only has any effect when a window has `wrap = true`. Our code
 -- editing uses `wrap = false` (see below), so this option is inert there — it

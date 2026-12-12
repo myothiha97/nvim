@@ -116,6 +116,21 @@ local M = {
   reference = reference,
 }
 
+-- TEXT ROLES (2026-12-12). One value per role; every surface you READ points at
+-- `primary`, so code, hover docs, the completion menu and its doc never drift
+-- apart again (they had: code at body, menu/doc at base1, hover at base0).
+--
+-- `primary` #c8d0d0: APCA Lc 76 on #171716, the ~75 body-text target. The old
+-- body #b1bebf sat at Lc 65 against VS Code Dark+'s 79; that gap, not the
+-- background, was the readability problem. Measured across all 20 background
+-- candidates above, the background moves body contrast by 3 Lc at most.
+--
+-- Hierarchy comes from the selected-row style (base2 bold on `list_cursor`)
+-- and from the popup BORDER, never from dimming prose.
+M.text = {
+  primary = "#c8d0d0",
+}
+
 -- Mixes `hex` toward white by `amount` (0..1), so the result keeps its tint.
 local function lift(hex, amount)
   local function channel(i)
