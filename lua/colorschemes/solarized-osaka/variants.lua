@@ -224,8 +224,10 @@ local builds = {
       --
       -- History: `dimmer` was chosen 2026-09-09 on the teal background, where
       -- `readable` (4.56:1) read as too bright. Ladder and stops in palette.lua.
-      -- 2026-12-10: back on `dimmer` after some use with `neutral`; `dimmer` is
-      -- more clearly separated from the #171716 background.
+      -- 2026-12-10: off `neutral` after some use, onto the blue-grey ladder for
+      -- clearer separation from the #171716 background. Live rung is `dim`
+      -- (#647b82, 4.01:1 on #171716), not `dimmer` (3.74:1): it keeps ~4 L*
+      -- above LineNr #5a7178, where `dimmer` would sit only ~2 L* above it.
       -- comment = palette.variants.comment.neutral,
       -- comment = palette.variants.comment.dimmer,
 
