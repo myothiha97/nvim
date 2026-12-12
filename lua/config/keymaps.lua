@@ -367,8 +367,14 @@ local center = require("config.center")
 -- runs as typed keys AFTER the motion, not inside a function, so `:noh` and
 -- search highlighting behave normally. Operator-pending mode keeps LazyVim's
 -- own mapping (no recenter mid-operator).
-vim.keymap.set({ "n", "x" }, "n", "'Nn'[v:searchforward].'zv" .. center.keys .. "'", { expr = true, desc = "Next Search Result" })
-vim.keymap.set({ "n", "x" }, "N", "'nN'[v:searchforward].'zv" .. center.keys .. "'", { expr = true, desc = "Prev Search Result" })
+-- Lua expr functions, not a Vimscript expression string: no quoting to get
+-- wrong (the string version broke on the quotes in center.keys, E488).
+vim.keymap.set({ "n", "x" }, "n", function()
+  return (vim.v.searchforward == 1 and "n" or "N") .. "zv" .. center.keys
+end, { expr = true, desc = "Next Search Result" })
+vim.keymap.set({ "n", "x" }, "N", function()
+  return (vim.v.searchforward == 1 and "N" or "n") .. "zv" .. center.keys
+end, { expr = true, desc = "Prev Search Result" })
 vim.keymap.set("n", "*", "*zv" .. center.keys, { desc = "Search Word Forward" })
 vim.keymap.set("n", "#", "#zv" .. center.keys, { desc = "Search Word Backward" })
 -- The first match of a /foo or ?foo search. An autocmd rather than a cmdline
