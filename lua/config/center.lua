@@ -31,7 +31,9 @@ function M.if_edge()
   vim.cmd("normal! zz")
 end
 
--- For expr / string mappings: append to the motion's keys.
-M.keys = "<Cmd>lua require('config.center').if_edge()<CR>"
+-- For string mappings: append to the motion's keys. Double quotes inside on
+-- purpose: this text can end up inside a Vimscript '...' string, where a single
+-- quote would end the string early (E488: Trailing characters, 2026-12-12).
+M.keys = '<Cmd>lua require("config.center").if_edge()<CR>'
 
 return M
