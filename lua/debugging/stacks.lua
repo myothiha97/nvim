@@ -25,6 +25,10 @@
 --   * double-click (or <CR> / za) on a goroutine line toggles it; your choice is
 --     kept per goroutine id until the session ends
 --   * double-click (or <CR> / o) on a frame jumps to it and repoints Variables
+--   * K on a frame or goroutine row, or the mouse resting on it (through
+--     config/mouse-hover.lua), shows a float with the full function name and
+--     file:line, since the row cuts them. It closes when the cursor / mouse
+--     leaves the row. Rows are remembered per render (row_info below)
 --   * with more than one debug session (Node: js-debug runs your program in
 --     child sessions), a sessions list heads the panel, as in VS Code's Call
 --     Stack; double-click (or <CR> / o) on one switches to it. With a single
@@ -113,7 +117,15 @@ local function parse_name(name)
   return id, (fn:gsub(" %(Thread %d+%)$", "")), vim.trim(labels)
 end
 
-return function(client, send_ready)
+local M = {}
+
+-- What the last render drew per buffer line, for the K / hover float:
+-- { name = full function name, where = path:line or goroutine status }.
+-- Swapped in whole at the end of a render, so a lookup never sees half a list.
+local row_info = {} ---@type table<integer, { name: string, where: string }>
+
+function M.new(client, send_ready)
+  local rows_next = {} -- filled during a render, becomes row_info when it ends
   local _threads = nil
   local expanded = {} ---@type table<integer, boolean> user choice per thread id
   local hide_runtime = {} ---@type table<integer, boolean> t, per thread id
@@ -243,6 +255,13 @@ return function(client, send_ready)
 
     for _, row in ipairs(rows) do
       local frame = row.frame
+      local src = frame.source or {}
+      local path = src.path or src.name
+      rows_next[canvas:length()] = {
+        name = frame.name,
+        where = path and (vim.fn.fnamemodify(path, ":~:.") .. (row.line ~= "" and (":" .. row.line) or ""))
+          or "(no source)",
+      }
       local is_current = frame.id == current_id
       local dim = is_runtime(frame) and not is_current
       canvas:write(string.rep(" ", indent))
@@ -265,10 +284,12 @@ return function(client, send_ready)
   return {
     ---@param canvas dapui.Canvas
     render = function(canvas, indent)
+      rows_next = {}
       render_sessions(canvas)
       local threads = _threads -- may be wiped during render
       local session = client.session
       if not threads or not session then
+        row_info = rows_next
         return
       end
       indent = indent or 0
@@ -320,6 +341,7 @@ return function(client, send_ready)
         end
         local name_w = width - fixed - width_of(state)
 
+        rows_next[canvas:length()] = { name = (gid and ("Goroutine " .. gid .. "  ") or "") .. name, where = long }
         canvas:write(open and config.icons.expanded or config.icons.collapsed, { group = "DapUIDecoration" })
         canvas:write(" ")
         canvas:write(is_stopped and "● " or "  ", { group = "DebugStackStopped" })
@@ -341,6 +363,41 @@ return function(client, send_ready)
           render_frames(canvas, id, indent + config.render.indent + 1, width)
         end
       end
+      row_info = rows_next
     end,
   }
 end
+
+-- Float text for buffer line `lnum` of Call Stack, or nil when that row is
+-- not a frame or goroutine. A fenced block, so `*` in `(*T).Run` is not read
+-- as markdown emphasis by the hover popup.
+function M.row_lines(lnum)
+  local info = row_info[lnum]
+  return info and { "```text", info.name, info.where, "```" } or nil
+end
+
+-- K in Call Stack. open_floating_preview closes it on CursorMoved, so it goes
+-- away when the cursor leaves the row; K twice enters it (like LSP hover).
+function M.peek()
+  local lines = M.row_lines(vim.fn.line("."))
+  if lines then
+    vim.lsp.util.open_floating_preview(lines, "markdown", { border = "rounded", focus_id = "debug_stack_row" })
+  end
+end
+
+function M.setup()
+  vim.api.nvim_create_autocmd("FileType", {
+    group = vim.api.nvim_create_augroup("debugging_stacks_peek", { clear = true }),
+    pattern = "dapui_stacks",
+    callback = function(args)
+      vim.keymap.set("n", "K", M.peek, { buffer = args.buf, desc = "Show full frame / goroutine" })
+    end,
+  })
+end
+
+-- Callable like upstream's module: require("dapui.components.threads")(client, send_ready)
+return setmetatable(M, {
+  __call = function(_, ...)
+    return M.new(...)
+  end,
+})

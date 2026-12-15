@@ -61,6 +61,8 @@ return {
       require("debugging.controls").setup()
       require("debugging.layout").setup()
       require("debugging.copy").setup() -- y: Copy Value (Variables, Watches), Copy Stack (Call Stack)
+      require("debugging.tree_keys").setup() -- h/l: collapse / expand in the tree panels
+      require("debugging.stacks").setup() -- K: full frame / goroutine in a float (Call Stack)
     end,
   },
 

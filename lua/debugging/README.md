@@ -28,6 +28,7 @@ Plan and research: `/mnt/project-files/go-debugger/go-debugger-gui-plan.md`
 | `menu.lua` | Right-click menu: debug entries for the clicked line, at most 5, chosen per state (stopped / breakpoint / test file); in test files also Run Test, Run File Tests, Show Test Output (not counted in the 5) |
 | `hover.lua` | While stopped, mouse hover shows the value of the hovered expression (called from `config/mouse-hover.lua`; LSP hover is the fallback) |
 | `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context) |
+| `tree_keys.lua` | `h` / `l` in Variables, Call Stack, Watches and the Evaluate float, like the Snacks explorer |
 | `values.lua` | How a value reads in a panel row: type only where Delve's value carries it, `len:3, cap:8`, error messages, decimal integers, cut to fit (pure string functions) |
 | `variables.lua`, `watches.lua` | Variables and Watches rows, VS Code-style `name = type preview…`, one line each (replace dap-ui's row renderers) |
 | `highlights.lua` | Panel colours: dap-ui groups linked to theme roles (names teal, types and files dimmed, runtime frames dimmer), re-applied on `:colorscheme` |
@@ -102,12 +103,16 @@ In the REPL: completion from the adapter while typing (blink menu). Delve
 has no completion support, so in Go the menu offers words from the REPL
 buffer, as before.
 
-In panels: double-click expands, `e` edits a value, `w` (or right-click →
+In panels: double-click expands, `l` expands (or opens a frame, like
+`<CR>`), `h` collapses or jumps to the parent row (Variables, Call Stack,
+Watches, Evaluate float), `e` edits a value, `w` (or right-click →
 Add to Watches) watches a variable, `y` (or right-click → Copy Value) copies
 the full value to the clipboard (Variables, Watches; `v`/`V` then `y` still
 yanks panel text), `o` opens a frame,
 `t` toggles runtime-internal frames (Call Stack) or enables/disables (Breakpoints).
-In Call Stack, `y` (or right-click → Copy Stack) copies the stopped thread's
+In Call Stack, `K` or resting the mouse on a frame / goroutine row shows its
+full function name and `file:line` (the row cuts them); the float closes when
+the cursor or mouse leaves the row. `y` (or right-click → Copy Stack) copies the stopped thread's
 frames as text; right-click → Reset Frame re-runs the current frame (Node only;
 double-click a frame first to reset another one).
 
@@ -251,6 +256,7 @@ pinned; check their rows after `:Lazy update`):
 | `testing/adapters.lua` (`known_roots` consumer) | wraps neotest's internal `AdapterGroup:adapters_matching_open_bufs` (via the metatable of `require("neotest.adapters")()`) so open test files under an already registered root are not registered again. Checked on neotest 27bf921 | after updating neotest: open a Go test, run it, open a file in another folder (e.g. `docs/…`), `<leader>ts`: one `neotest-golang` tree. If the name changed nothing is wrapped and a duplicate tree can come back | delete the `known_roots` consumer in `plugins/testing.lua` and `testing/adapters.lua` |
 | `testing/marks.lua` (`<leader>tx`) | neotest `config.status.virtual_text` (read on every redraw; no public "hide marks") and the autocmd group name `neotest.Client` (show replays its BufEnter). Checked on neotest 27bf921 | after updating neotest: run a test, `<leader>tx` hides the ✓/✗ marks, `<leader>tx` again shows them without a rerun | delete the `marks` consumer and the `<leader>tx` key in `plugins/testing.lua` |
 | `plugins/testing.lua` (`ui` consumer, `q` in `<leader>to` raw panel) | neotest's raw output panel buffer name `Neotest Output Panel` (to give a recreated panel buffer its filetype back) | open the raw panel (`P` in Test Results), `q`, run again, open it, `q` closes it again | delete the `BufWinEnter` autocmd in the `ui` consumer (`q` then works only the first time) |
+| `tree_keys.lua` | dap-ui's panel keymaps carry the action name as `desc` (`util.apply_mapping`), so `"expand"` finds the row's expand action; rows start with the `config.icons` fold icon or a blank slot | in Variables `l` on a struct expands it, `h` on a field jumps to it, `h` again folds it; `go/panel-tree-keys` | delete `require("debugging.tree_keys").setup()` in `plugins/ui.lua` (h/l move the cursor again) |
 | `copy.lua` | dap-ui's rendering: highlight groups `DapUIVariable` / `DapUIScope` / `DapUIWatchesValue` / `DapUIWatchesError` / `DapUIDecoration` and `dapui.render.canvas`.namespace, to tell which variable a row shows | `y` on a nested variable in Variables and on a watch copies its value | delete `require("debugging.copy").setup()` in `plugins/ui.lua` (if it breaks, `y` only says "Nothing to copy here") |
 | `stacks.lua` (sessions list), `breakpoints.lua` (`each_session`) | nvim-dap `session.children` (undocumented field; `dap.sessions()` returns top-level sessions only; nvim-dap's own breakpoint commands walk it too) | Node: Call Stack lists the parent and child session; double-click switches | the list is drawn only with 2+ sessions; delete `render_sessions(canvas)` in `stacks.lua` |
 | `plugins/csharp.lua` | wraps easy-dotnet `terminal.tabline.destroy` (it deletes the global `<LeftMouse>` / `<2-LeftMouse>` maps) | after `:Dotnet run` and closing its panel, a gutter click in a Go file still toggles a breakpoint | delete the `tabline.destroy` block (gutter clicks then stop working after that panel closes, until restart) |
