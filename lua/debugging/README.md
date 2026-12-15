@@ -272,3 +272,11 @@ no single-click tree expansion, no draggable panels.
 - REPL completion: none from Delve (Go); buffer words remain.
 - Smart Step Into: Python, Node only (Delve's DAP server lacks it, though GoLand has it; netcoredbg too). Reset Frame: Node only. Jump to Line: Python only. Menu entries for them appear only where supported.
 - Hover shows a one-line value; nested values are expanded with right-click → Evaluate.
+
+Trade-offs accepted with `h`/`l` and the Call Stack float (2026-12-15, PR #135):
+
+- `h` / `l` no longer move the cursor left / right in Variables, Call Stack, Watches and the Evaluate float. `w`, `b`, `0`, `$` still do.
+- `h` finds the parent by reading the fold icon at the start of each row (`tree_keys.lua`). If a dap-ui update changes the row layout, `h` can jump to the wrong row; nothing else breaks. `go/panel-tree-keys` in `scripts/e2e/suite_go.py` catches it.
+- `l` on a row with nothing to expand shows dap-ui's "No expand action for current line", the same as `<CR>`.
+- The mouse-hover float in Call Stack opens below the pointer and can cover a few rows until the mouse moves off the row.
+- The Watches hint says `d del` (not `d remove`) so `h/l fold` fits the 46-column sidebar.

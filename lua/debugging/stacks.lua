@@ -28,7 +28,9 @@
 --   * K on a frame or goroutine row, or the mouse resting on it (through
 --     config/mouse-hover.lua), shows a float with the full function name and
 --     file:line, since the row cuts them. It closes when the cursor / mouse
---     leaves the row. Rows are remembered per render (row_info below)
+--     leaves the row. Rows are remembered per render (row_info below).
+--     Trade-off: the hover float opens below the pointer and can cover a
+--     few rows until the mouse moves off the row
 --   * with more than one debug session (Node: js-debug runs your program in
 --     child sessions), a sessions list heads the panel, as in VS Code's Call
 --     Stack; double-click (or <CR> / o) on one switches to it. With a single

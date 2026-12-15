@@ -181,6 +181,8 @@ end
 
 -- Window titles + one hint each. Sidebar windows keep their width and the
 -- tray its height when other splits open or close.
+-- Watches says "d del", not "d remove": the longer word pushed "h/l fold" out
+-- of the 46-column sidebar (fit_hint drops items from the end).
 local TITLES = {
   dapui_scopes = { "VARIABLES", "h/l fold · e edit · w watch · y copy" },
   dapui_stacks = { "CALL STACK", "h/l fold/open · t runtime · y copy" },

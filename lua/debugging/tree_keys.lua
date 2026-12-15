@@ -17,6 +17,12 @@
 -- sits indented under its goroutine, which the same rule finds.
 -- If a renderer changes that layout, h may jump to the wrong row (nothing
 -- else breaks). Cost: only on h / l, one pass over the rows above.
+--
+-- Trade-offs (accepted 2026-12-15, also in README "Known limits"):
+--   * native h / l (cursor left / right) are gone in these buffers; w, b,
+--     0, $ still move along a row
+--   * l on a row with nothing to expand shows dap-ui's "No expand action for
+--     current line", exactly like <CR>
 
 local M = {}
 
