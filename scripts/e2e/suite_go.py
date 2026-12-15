@@ -1190,8 +1190,11 @@ def _(c):
     # drawn over code reads `fuRungtoeCursorer` in a text capture (faint on screen, fine
     # visually; seen 2026-12-03 once the menu landed over code). Opaque for this read only.
     n.lua("vim.o.pumblend = 0")
-    # right click on line 36 (`total := 0`) text in the editor window
-    pos = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then local p=vim.fn.screenpos(w, 41, 2); return {p.row,p.col} end end")
+    # right click on line 36 (`total := 0`) text in the editor window. It used to aim at
+    # line 41, which is below the window once the debug layout opens (lines 4-38 show at
+    # the stop), so screenpos gave 0,0 and the click missed the code.
+    pos = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then local p=vim.fn.screenpos(w, 36, 2); return {p.row,p.col} end end")
+    c.check(pos[0] > 0, "right-click target (line 36) is on screen", pos)
     n.mouse(pos[0], pos[1], "right")
     time.sleep(0.6)
     scr = n.screen()
