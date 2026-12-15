@@ -399,8 +399,13 @@ return {
                   return
                 end
                 vim.api.nvim_set_current_win(src_win)
+                -- Always zz, not center.if_edge(): a hunk a few rows above the edge
+                -- still leaves no room for the popup below it.
                 gs.nav_hunk(direction, nil, function()
-                  vim.schedule(preview_hunk)
+                  vim.schedule(function()
+                    vim.cmd("normal! zz")
+                    preview_hunk()
+                  end)
                 end)
               end
             end
