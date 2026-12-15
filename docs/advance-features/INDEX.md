@@ -6,6 +6,7 @@ One folder per feature area. Everything is stored locally as markdown.
 - Plan: [debugging/go-debugger-gui-plan.md](debugging/go-debugger-gui-plan.md)
 - Review: [debugging/go-debugger-review.md](debugging/go-debugger-review.md)
 - Phase 4 report (Node/Python/C#): [debugging/phase-4-report.md](debugging/phase-4-report.md)
+- Gaps vs VS Code (Go, 2026-12-15): [debugging/vscode-go-gap-analysis-2026-12-15.md](debugging/vscode-go-gap-analysis-2026-12-15.md)
 - In repo: [lua/debugging/README.md](../../lua/debugging/README.md), [lua/debugging/MAINTENANCE.md](../../lua/debugging/MAINTENANCE.md)
 - Freeze override: [todos/freeze/freeze-override-2026-11-04-debugger-gui.md](../../todos/freeze/freeze-override-2026-11-04-debugger-gui.md)
 
