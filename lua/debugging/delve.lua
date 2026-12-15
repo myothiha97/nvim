@@ -25,8 +25,35 @@ M.opts = {
   -- e.g. `goroutineFilters = "-with userloc main"` in a project launch.json.
 }
 
+-- A `_test.go` file is debugged as its PACKAGE's tests, like VS Code's
+-- `mode: "auto"` with `${fileDirname}`.
+-- nvim-dap-go's "Debug" and "Debug test" pass the file itself (`${file}`) as
+-- the program. Go then compiles that one file as a package of its own, so
+-- "Debug" fails with "no packages to build" and "Debug test" with
+-- `undefined:` for everything defined in the package's other files; both
+-- surface only as "Error on launch: Failed to launch".
+-- Launch requests only, and only when the program is a `_test.go` file, so
+-- main-package files, nearest-test (<leader>dt / neotest, which already pass
+-- a package) and attach/remote configs are untouched.
+-- nvim-dap runs on_config listeners in `pairs` order, so `${file}` may or may
+-- not be expanded yet: both forms are handled.
+local function test_file_package(config)
+  if config.request ~= "launch" or (config.mode and config.mode ~= "debug" and config.mode ~= "test") then
+    return nil
+  end
+  local program = config.program == "${file}" and vim.fn.expand("%:p") or config.program
+  if type(program) ~= "string" or not program:match("_test%.go$") then
+    return nil
+  end
+  return vim.fn.fnamemodify(program, ":p:h")
+end
+
 function M.on_config(config)
   if config.type == "go" or config.type == "delve" then
+    local package_dir = test_file_package(config)
+    if package_dir then
+      config = vim.tbl_extend("force", config, { program = package_dir, mode = "test" })
+    end
     return vim.tbl_extend("keep", config, M.opts)
   end
   return config
