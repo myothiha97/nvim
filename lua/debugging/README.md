@@ -105,8 +105,8 @@ buffer, as before.
 
 In panels: double-click expands, `l` expands (or opens a frame, like
 `<CR>`), `h` collapses or jumps to the parent row (Variables, Call Stack,
-Watches, Evaluate float), `e` edits a value or a watch in a floating input
-(`<CR>` applies, `<Esc>` cancels), `w` (or right-click →
+Watches, Evaluate float), `e` edits a value, a watch or the Evaluate
+expression in a floating input (`<CR>` applies, `<Esc>` cancels), `w` (or right-click →
 Add to Watches) watches a variable, `y` (or right-click → Copy Value) copies
 the full value to the clipboard (Variables, Watches; `v`/`V` then `y` still
 yanks panel text), `o` opens a frame,
@@ -277,7 +277,6 @@ no single-click tree expansion, no draggable panels.
 - Smart Step Into: Python, Node only (Delve's DAP server lacks it, though GoLand has it; netcoredbg too). Reset Frame: Node only. Jump to Line: Python only. Menu entries for them appear only where supported.
 - Hover shows a one-line value; nested values are expanded with right-click → Evaluate.
 
-- Evaluate float `e` still uses dap-ui's prompt (the old expression is added as a first line). Not changed or checked; the float closes on the next cursor move anyway.
 
 Trade-offs accepted with `h`/`l` and the Call Stack float (2026-12-15, PR #135):
 

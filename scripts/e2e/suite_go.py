@@ -757,6 +757,47 @@ def _(c):
       end)""")
     time.sleep(1)
     c.check(n.lua("return _G.__age") == "30", "Variables: e sets u.Age to 30 (read back from Delve)", n.lua("return _G.__age"))
+    # Evaluate float: e asks for a new expression; a cancelled e leaves no stale line behind
+    def eval_u():
+        n.lua("""
+        -- valid check: entering the code window makes dap-ui close an open float
+        for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+          local b = vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w)
+          if b and vim.bo[b].filetype == 'go' and vim.api.nvim_win_get_config(w).relative == '' then
+            vim.api.nvim_set_current_win(w)
+            local l = vim.api.nvim_buf_get_lines(b, 22, 23, false)[1]
+            vim.api.nvim_win_set_cursor(w, {23, (l:find('(u', 1, true))})
+            break
+          end
+        end""")
+        n.keys("<leader>de")
+        time.sleep(1.2)
+    eval_u()
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<BS>u.Name<CR>")
+    time.sleep(1.2)
+    fl = panel_text(n, "dapui_hover")
+    c.check('u.Name = "Myo"' in fl and n.lua("return vim.bo.filetype") == "dapui_hover",
+            "Evaluate float: e changes the expression to u.Name and reopens the float", (fl, n.lua("return vim.bo.filetype")))
+    n.keys("<Esc>")
+    time.sleep(0.5)
+    eval_u()
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<Esc>")
+    time.sleep(0.4)
+    n.keys("<Esc>")
+    time.sleep(0.6)
+    eval_u()
+    first = (panel_text(n, "dapui_hover").splitlines() or [""])[0]
+    n.keys("l")
+    time.sleep(1)
+    fl = panel_text(n, "dapui_hover")
+    c.check(" u = main.User" in " " + first and 'Name = "Myo"' in fl,
+            "Evaluate float: after a cancelled e, it reopens clean and l expands `u`", (first, fl))
+    n.keys("<Esc>")
+    time.sleep(0.5)
     # manual resize: rows re-fit the new width (narrower, then wider again)
     panel_cursor(n, "dapui_stacks", "Goroutine")
     n.keys(":vertical resize 36<CR>")
