@@ -1,6 +1,11 @@
 # Centre the screen after `]c`/`[c` and `n`/`N`
 
-Status: open. Filed 2026-10-26 by the change gate (keymap preference, not blocking).
+Status: done 2026-12-15. Filed 2026-10-26 by the change gate (keymap preference, not blocking).
+
+**Done:** `]c`/`[c` and search `n`/`N`/`*`/`#` recenter near the edge via
+`config/center.lua` (2026-12-12, after `scrolloff = 0`). The `ghp` preview
+`n`/`N` (`step()` in `lua/plugins/git.lua`) always `zz` (2026-12-15), so the
+popup has room below the hunk. The notes below are the original plan.
 
 **Idea:** add `zz` after hunk jumps (`]c`/`[c`) and search jumps (`n`/`N`), the
 same way `<C-d>`/`<C-u>`/`<C-f>`/`<C-b>` already recentre in `lua/config/keymaps.lua`.
