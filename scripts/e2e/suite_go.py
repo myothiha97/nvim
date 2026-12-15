@@ -643,6 +643,134 @@ def _(c):
     c.check(not bad, "no Lua errors", "\n".join(bad))
 
 
+def too_wide(n, ft):
+    """Rows of panel `ft` wider than its window's text area (they would wrap)."""
+    return n.lua("""
+      local ft = ...
+      for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.bo[b].filetype == ft and vim.api.nvim_win_get_config(w).relative == '' then
+          local i = vim.fn.getwininfo(w)[1]
+          local out = {}
+          for _, l in ipairs(vim.api.nvim_buf_get_lines(b, 0, -1, false)) do
+            if vim.fn.strdisplaywidth(l) > i.width - i.textoff then out[#out + 1] = l end
+          end
+          return { width = i.width - i.textoff, wide = out }
+        end
+      end
+      return { width = -1, wide = {} }""", ft)
+
+
+def watch_exprs(n):
+    return n.lua("local o = {} for _, w in ipairs(require('dapui').elements.watches.get()) do o[#o + 1] = w.expression end return o")
+
+
+@test("go/panel-edit-and-width")
+def _(c):
+    """`e` in Watches / Variables keeps the rows mapped; rows re-fit when a panel changes width."""
+    n = go(c)
+    n.keys(":25<CR><BP>")
+    pick_config(n)
+    wait_stopped(n, line=25)
+    time.sleep(0.8)
+    # two watches: the sidebar swaps to its 3-panel variant; Call Stack rows must fit it
+    n.keys("<leader>dW")
+    time.sleep(0.6)
+    n.keys("i")
+    n.keys("u<CR>")
+    time.sleep(0.8)
+    n.keys("<Esc>")
+    time.sleep(0.8)
+    n.keys("<leader>dW")
+    time.sleep(0.6)
+    n.keys("i")
+    n.keys("msg<CR>")
+    time.sleep(0.8)
+    n.keys("<Esc>")
+    time.sleep(1)
+    tw = too_wide(n, "dapui_stacks")
+    c.check(tw["width"] > 0 and not tw["wide"], "3-panel sidebar: no Call Stack row wider than the panel", tw)
+    c.shot("three_panels")
+    # e then <Esc>: nothing changes, d / e still act on the row under the cursor
+    before = panel_text(n, "dapui_watches")
+    panel_cursor(n, "dapui_watches", "u = ")
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<Esc>")
+    time.sleep(0.4)
+    n.keys("<Esc>")
+    time.sleep(0.8)
+    c.check(panel_text(n, "dapui_watches") == before, "e then <Esc> leaves the Watches rows unchanged",
+            (before, panel_text(n, "dapui_watches")))
+    i = panel_cursor(n, "dapui_watches", "msg = ")
+    n.keys("d")
+    time.sleep(0.8)
+    c.check(i and watch_exprs(n) == ["u"], "after a cancelled e, d removes the watch under the cursor", watch_exprs(n))
+    # e then a new expression: the watch changes, its row stays usable
+    panel_cursor(n, "dapui_watches", "u = ")
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<BS>u.Age<CR>")
+    time.sleep(1)
+    w = panel_text(n, "dapui_watches")
+    c.check(watch_exprs(n) == ["u.Age"] and "u.Age = 29" in w, "e edits the watch to `u.Age = 29`", (watch_exprs(n), w))
+    c.check(not w.startswith("u") and "> u.Age" not in w, "no leftover edit text in the panel", w)
+    # Variables: e sets a value; a cancelled e leaves the rows mapped
+    panel_cursor(n, "dapui_scopes", " u = ")
+    n.keys("l")
+    time.sleep(0.8)
+    before = scopes(n)
+    panel_cursor(n, "dapui_scopes", "Age = ")
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<Esc>")
+    time.sleep(0.4)
+    n.keys("<Esc>")
+    time.sleep(0.8)
+    c.check(scopes(n) == before, "Variables: e then <Esc> leaves the rows unchanged", (before, scopes(n)))
+    panel_cursor(n, "dapui_scopes", "Inner = ")
+    n.keys("l")
+    time.sleep(0.8)
+    c.check("Note = " in scopes(n), "Variables: after a cancelled e, l still expands the row under the cursor", scopes(n))
+    panel_cursor(n, "dapui_scopes", "Age = ")
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<BS><BS>30<CR>")
+    time.sleep(1.2)
+    # Read back through the adapter: the panel itself keeps showing 29 (known
+    # issue in lua/debugging/README.md, Delve serves the values of the stop).
+    n.lua("""
+      local s = require('dap').session(); _G.__age = nil
+      s:request('scopes', { frameId = s.current_frame.id }, function(_, res)
+        s:request('variables', { variablesReference = res.scopes[1].variablesReference }, function(_, r)
+          for _, v in ipairs(r.variables) do
+            if v.name == 'u' then
+              s:request('variables', { variablesReference = v.variablesReference }, function(_, r2)
+                for _, f in ipairs(r2.variables) do if f.name == 'Age' then _G.__age = f.value end end
+              end)
+            end
+          end
+        end)
+      end)""")
+    time.sleep(1)
+    c.check(n.lua("return _G.__age") == "30", "Variables: e sets u.Age to 30 (read back from Delve)", n.lua("return _G.__age"))
+    # manual resize: rows re-fit the new width (narrower, then wider again)
+    panel_cursor(n, "dapui_stacks", "Goroutine")
+    n.keys(":vertical resize 36<CR>")
+    time.sleep(1)
+    tw, ts = too_wide(n, "dapui_stacks"), too_wide(n, "dapui_scopes")
+    c.check(tw["width"] > 0 and not tw["wide"] and not ts["wide"], "narrowed sidebar: Call Stack and Variables rows re-fit", (tw, ts))
+    c.shot("narrow")
+    n.keys(":vertical resize 60<CR>")
+    time.sleep(1)
+    longest = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then local m=0 for _,l in ipairs(vim.api.nvim_buf_get_lines(b,0,-1,false)) do m=math.max(m, vim.fn.strdisplaywidth(l)) end return m end end")
+    c.check(longest and longest > 40, "widened sidebar: Variables rows use the extra room", longest)
+    n.keys("<leader>dt")
+    wait_no_session(n)
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors", "\n".join(bad))
+
+
 @test("go/panel-details")
 def _(c):
     n = go(c)

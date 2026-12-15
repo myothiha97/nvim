@@ -203,6 +203,54 @@ local function fit_hint(title, hint, width)
   return table.concat(items, " · ")
 end
 
+-- Rows are cut to the panel's text width when they are drawn
+-- (variables.panel_width). A panel drawn before its window existed (the
+-- sidebar swapping to its 3-panel variant) or then resized kept rows sized
+-- for another width, which wrapped them. Re-render when they differ, through
+-- dap-ui's public update_render (every panel: stacks, scopes, watches).
+-- Debounced, so a resize drag renders once when it stops. Split windows
+-- only: a dap-ui float resizes to its content, which could loop.
+local REFIT = { dapui_scopes = true, dapui_stacks = true, dapui_watches = true }
+local refit_timer
+
+local function refit(win, buf)
+  local ft = vim.bo[buf].filetype
+  if not REFIT[ft] or vim.api.nvim_win_get_config(win).relative ~= "" then
+    return
+  end
+  local drawn = require("debugging.variables").drawn_width(ft)
+  local info = vim.fn.getwininfo(win)[1]
+  if not drawn or not info or info.width - info.textoff == drawn then
+    return
+  end
+  refit_timer = refit_timer or vim.uv.new_timer()
+  refit_timer:stop()
+  refit_timer:start(
+    100,
+    0,
+    vim.schedule_wrap(function()
+      require("dapui").update_render({})
+    end)
+  )
+end
+
+-- dap-ui maps its float close keys (q, <Esc> -> <Cmd>q<CR>) on a panel's
+-- BUFFER when it shows the panel as a float (<leader>dW / dp / dv with the
+-- sidebar closed) and never removes them. Once that buffer moved into the
+-- sidebar, <Esc> or q there closed the panel's split (Watches vanished after
+-- <Esc> with watches still listed). Drop them when the buffer is shown in a
+-- split; dap-ui maps them again the next time it floats the panel.
+local function drop_float_close_keys(win, buf)
+  if vim.api.nvim_win_get_config(win).relative ~= "" then
+    return
+  end
+  for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
+    if map.rhs == "<Cmd>q<CR>" then
+      pcall(vim.keymap.del, "n", map.lhs, { buffer = buf })
+    end
+  end
+end
+
 local function decorate(win, buf)
   local ft = vim.bo[buf].filetype
   local title = TITLES[ft]
@@ -273,6 +321,8 @@ function M.setup()
       if TITLES[ft] or ft == "dap-repl" then
         for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
           decorate(win, args.buf)
+          refit(win, args.buf)
+          drop_float_close_keys(win, args.buf)
         end
       end
     end,
@@ -288,6 +338,7 @@ function M.setup()
           local buf = vim.api.nvim_win_get_buf(win)
           if TITLES[vim.bo[buf].filetype] then
             decorate(win, buf)
+            refit(win, buf)
           end
         end
       end

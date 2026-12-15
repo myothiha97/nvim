@@ -5,11 +5,15 @@
 --   ▸ u.Name = {string} "Myo"
 --
 -- Upstream printed `expr type = value` and wrapped the value over several
--- lines. Everything else is upstream's: i adds, e edits, d removes, the
+-- lines. Everything else is upstream's: i adds, d removes, the
 -- changed-value highlight, expand shows the children (rendered by
 -- debugging/variables.lua, so a pointer or interface opens on its fields).
 -- Double-click / <CR> on a watch whose value is cut and has no children opens
 -- the whole value in a float.
+-- e edits the expression in a floating input (prompts.lua), <Esc> cancels.
+-- Upstream put the old expression as a new FIRST line of this prompt buffer:
+-- rows moved down one while d / e stayed on the old line numbers ("No remove
+-- action"), and after <Esc> every render added the line again.
 --
 -- !! WARNING: replaces a dap-ui INTERNAL module (not a public API) !!
 -- Installed as `dapui.components.watches` in plugins/ui.lua before
@@ -55,7 +59,6 @@ return function(client, send_ready)
 
   ---@type dapui.watches.Watch[]
   local watches = {}
-  local edit_index = nil
   local rendered_exprs = {}
   local rendered_step = client.lib.step_number()
   local render_vars = variables.new(client, send_ready, { filetype = "dapui_watches" })
@@ -71,9 +74,7 @@ return function(client, send_ready)
   end
 
   local function edit_expr(new_value, index)
-    index = index or edit_index
-    edit_index = nil
-    if #new_value > 0 then
+    if watches[index] and #new_value > 0 then
       watches[index].expression = new_value
     end
     send_ready()
@@ -99,11 +100,7 @@ return function(client, send_ready)
     expand = toggle_expression,
     ---@param canvas dapui.Canvas
     render = function(canvas)
-      if not edit_index then
-        canvas:set_prompt("> ", add_watch)
-      else
-        canvas:set_prompt("> ", edit_expr, { fill = watches[edit_index].expression })
-      end
+      canvas:set_prompt("> ", add_watch)
 
       if vim.tbl_count(watches) == 0 then
         canvas:write("No Expressions\n", { group = "DapUIWatchesEmpty" })
@@ -159,8 +156,9 @@ return function(client, send_ready)
         canvas:write(text, { group = var_group })
         canvas:add_mapping("remove", partial(remove_expr, i))
         canvas:add_mapping("edit", function()
-          edit_index = i
-          send_ready()
+          require("debugging.prompts").input({ prompt = "Edit watch", default = watch.expression }, function(value)
+            edit_expr(value, i)
+          end)
         end)
         if success then
           if var_ref > 0 then
