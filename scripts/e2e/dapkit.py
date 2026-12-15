@@ -53,8 +53,11 @@ def bar(n):
 # are touched: never delete the user's real breakpoints or swap files.
 FX = os.environ.get("E2E_FX", "/tmp/nvim-e2e-fx")
 _FX_KEY = FX.replace("/", "%")
-BP_DIR = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")), "nvim/debugging/breakpoints")
-SWAP_DIR = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), "nvim/swap")
+# NVIM_APPNAME runs the suites against another config side by side (a branch worktree linked as
+# ~/.config/<app>, its data dir linked to ~/.local/share/nvim), as perf.py and startup.py do.
+APP = os.environ.get("NVIM_APPNAME") or "nvim"
+BP_DIR = os.path.join(os.environ.get("XDG_DATA_HOME", os.path.expanduser("~/.local/share")), APP, "debugging/breakpoints")
+SWAP_DIR = os.path.join(os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")), APP, "swap")
 
 
 def _fx_files(d, pattern):
@@ -77,6 +80,8 @@ def open_nvim(cwd, args, **kw):
     for f in _fx_files(SWAP_DIR, "*"):
         os.remove(f)
     subprocess.run(["git", "-C", cwd, "checkout", "-q", "."])  # fixtures back to committed state
+    if os.environ.get("NVIM_APPNAME") and "env" not in kw:
+        kw["env"] = {"NVIM_APPNAME": os.environ["NVIM_APPNAME"]}
     n = Nvim(cwd, args, **kw)
     n.wait("local c=require('lazy.core.config').plugins['which-key.nvim']; return c and c._.loaded ~= nil", 40, "VeryLazy")
     time.sleep(0.8)
@@ -118,7 +123,7 @@ def wait_no_session(n, timeout=20):
 
 
 def pick_config(n, filter_text=None):
-    n.keys("<leader>dc")
+    n.keys("<leader>dC")
     n.wait_screen(r"Configuration|Select config|configuration", 10, "config picker")
     if filter_text:
         n.keys(filter_text, settle=0.3)

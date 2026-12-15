@@ -46,6 +46,7 @@ M.layouts = {
 local state = {
   console = false, -- adapter asked for a terminal this session
   equalalways = nil, -- saved 'equalalways' while panels are open
+  close_on_end = false, -- <leader>dT: close the panels instead of keeping them
 }
 
 local function layout_obj(i)
@@ -161,6 +162,14 @@ function M.focus_repl()
   end
 end
 
+-- <leader>dT: the session's end closes the panels instead of keeping them.
+-- Cleared only by the next session's start: one end fires both `terminated`
+-- and `disconnect`, and clearing it on the first let the second reopen the
+-- tray.
+function M.close_on_end()
+  state.close_on_end = true
+end
+
 function M.toggle()
   if any_open() then
     M.close_all()
@@ -174,7 +183,7 @@ end
 -- tray its height when other splits open or close.
 local TITLES = {
   dapui_scopes = { "VARIABLES", "dbl-click expand · e edit · w watch · y copy" },
-  dapui_stacks = { "CALL STACK", "dbl-click expand/open/switch · t internals · y copy" },
+  dapui_stacks = { "CALL STACK", "dbl-click expand/open/switch · t runtime · y copy" },
   dapui_watches = { "WATCHES", "i add · e edit · d remove · y copy" },
   dapui_breakpoints = { "BREAKPOINTS", "o open · t enable/disable · d remove" },
   dapui_console = { "TERMINAL", "" },
@@ -212,6 +221,7 @@ function M.setup()
 
   dap.listeners.after.event_initialized[key] = function()
     state.console = false
+    state.close_on_end = false
     M.open_tray()
   end
   dap.listeners.after.event_stopped[key] = function()
@@ -219,9 +229,18 @@ function M.setup()
       M.open_sidebar()
     end
   end
-  -- Ended: keep the panels, make sure the output is visible.
+  -- Ended: keep the panels, make sure the output is visible (unless
+  -- <leader>dT asked to close them).
   local function ended()
     vim.schedule(function()
+      if state.close_on_end then
+        -- Node: a child session ends before its parent; wait for the last.
+        if dap.session() then
+          return
+        end
+        M.close_all()
+        return
+      end
       M.open_tray()
       require("debugging.controls").refresh()
     end)

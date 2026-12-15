@@ -2,7 +2,7 @@
 --
 -- LazyVim's typescript extra already installs js-debug (VS Code's own
 -- JavaScript debugger) and gives "Launch file" (TypeScript runs through tsx,
--- else ts-node) and "Attach" (pick a process). This adds, in <leader>dc:
+-- else ts-node) and "Attach" (pick a process). This adds, in <leader>dC:
 --
 --   npm script…               `npm run <script>`, picked from the nearest
 --                             package.json: `npm run dev` for an Express/Nest
@@ -14,7 +14,7 @@
 --
 -- Added through an nvim-dap config provider (public API), so the entries sit
 -- next to LazyVim's and a project's .vscode/launch.json whatever order the
--- plugin specs load in. Cost: runs only when <leader>dc lists configurations.
+-- plugin specs load in. Cost: runs only when <leader>dC lists configurations.
 
 local M = {}
 

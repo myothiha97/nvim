@@ -1,8 +1,9 @@
--- Variables rows (dap-ui "variables" component), GoLand-style:
+-- Variables rows (dap-ui "variables" component), VS Code-style:
 --
---   ▸ jobs = {chan main.Order} len:3, cap:8
---   ▸ srv = {*main.Server} {…}
---     err = {*errors.errorString} "order rejected: bad status"
+--   ▸ jobs = chan main.Order len:3, cap:8
+--   ▸ srv = *main.Server {mu: sync.Mutex {_: sync.noCopy {}, mu: in…
+--   ▸ err = error(*errors.errorString) "order rejected: bad status"
+--     n = 8
 --
 -- One line per variable, cut to the panel width (formats in
 -- debugging/values.lua). Upstream printed `name type = value` and wrapped up to
@@ -185,15 +186,17 @@ function M.new(client, send_ready, opts)
         " = ",
       })
       local used = vim.fn.strdisplaywidth(canvas.lines[canvas:length()])
-      -- The type gets at most 60% of what is left, so the value keeps room.
-      local type_text = values.type_text(variable.type, math.floor((width - used) * 0.6))
+      -- The type (only when Delve's value carries it) gets at most 60% of
+      -- what is left, so the value preview keeps room.
+      local type_text = values.type_text(variable.type, math.floor((width - used) * 0.6), variable.value)
       if type_text ~= "" then
         canvas:write({ { type_text, group = "DapUIType" }, " " })
         used = used + vim.fn.strdisplaywidth(type_text) + 1
       end
       local text, cut = values.value_text(variable.type, variable.value, width - used, expandable)
 
-      local var_group = path_changed(var_path, variable.value) and "DapUIModifiedValue" or "DapUIValue"
+      local var_group = path_changed(var_path, variable.value) and "DapUIModifiedValue"
+        or values.value_group(variable.type, text)
 
       if expandable then
         canvas:add_mapping("expand", function()

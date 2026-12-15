@@ -19,7 +19,7 @@
 --   Continue/Pause · Step Over · Step Into · Step Out · Restart · Stop
 -- After it ends:
 --   Run Again · Close   exited (code N)
--- Run to Cursor is not on the bar: it lives where the cursor is (<leader>dC,
+-- Run to Cursor is not on the bar: it lives where the cursor is (<leader>dc,
 -- and the right-click menu in phase 2).
 
 local M = {}
@@ -108,12 +108,25 @@ function M.stop()
   end
 end
 
+-- <leader>dT: stop and close the debug panels (<leader>dt keeps them, to read
+-- the output). Closing waits for the end: closing first would let the end
+-- handler in layout.lua reopen the tray. With no session, close at once.
+function M.stop_and_close()
+  local layout = require("debugging.layout")
+  if dap().session() then
+    layout.close_on_end()
+    M.stop()
+  else
+    layout.close_all()
+  end
+end
+
 -- Run Again / <leader>dl: rerun the last session's RESOLVED config (the one
 -- the adapter actually got). nvim-dap's run_last keeps the raw config and
 -- re-expands `${file}` against whatever buffer is open now, so after stepping
 -- into fmt/print.go "Run Again" tried to build print.go. Caveat: a config
 -- that prompted (e.g. program arguments) reruns with the same answers; pick
--- it again from <leader>dc to be asked anew.
+-- it again from <leader>dC to be asked anew.
 function M.run_again()
   local lang = rerun_module(status.config)
   if lang then

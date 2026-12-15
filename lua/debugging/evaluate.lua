@@ -82,7 +82,7 @@ return function(client, send_ready)
       else
         canvas:write(" = ")
         local used = vim.fn.strdisplaywidth(canvas.lines[canvas:length()])
-        local type_text = values.type_text(result.type, math.floor((width - used) * 0.6))
+        local type_text = values.type_text(result.type, math.floor((width - used) * 0.6), result.result)
         if type_text ~= "" then
           canvas:write({ { type_text, group = "DapUIType" }, " " })
           used = used + vim.fn.strdisplaywidth(type_text) + 1

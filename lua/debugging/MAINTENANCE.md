@@ -27,7 +27,7 @@ config change.
 
 Put a `.vscode/launch.json` in the project root. nvim-dap reads it, and our
 Delve defaults (`delve.lua`) still apply unless the file sets them. Pick it
-from `<leader>dc`.
+from `<leader>dC`.
 
 ```json
 {
@@ -54,7 +54,8 @@ For a test package use `"mode": "test"` and `"program": "${workspaceFolder}/pkg/
 Per project, add to that launch.json configuration:
 `"goroutineFilters": "-with userloc main"` (only goroutines running your code).
 Live, in the REPL: `dlv config goroutineFilters -with userloc main`.
-Runtime goroutines are already hidden (`hideSystemGoroutines`, `delve.lua`).
+To hide runtime goroutines too (shown since 2026-12-15, as VS Code does): `"hideSystemGoroutines": true`,
+or live `dlv config hideSystemGoroutines true`.
 
 ## 4. Something misbehaves
 

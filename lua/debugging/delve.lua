@@ -11,10 +11,12 @@ M.opts = {
   -- Package-level vars show up as a "Globals (package main)" scope next to
   -- Locals. Off by default in Delve.
   showGlobalVariables = true,
-  -- Hide runtime-internal goroutines so Call Stack lists your goroutines, not
-  -- a dozen `runtime.gopark` entries. Live toggle:
-  -- `dlv config hideSystemGoroutines false`.
-  hideSystemGoroutines = true,
+  -- Every goroutine in Call Stack, runtime ones included, as VS Code shows
+  -- them (its default too). They start collapsed, so each costs one row and
+  -- no frame request (debugging/stacks.lua). Was true until 2026-12-15, which
+  -- left a test with 2 rows while VS Code listed 8. Live toggle:
+  -- `dlv config hideSystemGoroutines true`.
+  hideSystemGoroutines = false,
   -- Delve stops collecting frames at 50 by default; deep chains and panics
   -- get truncated.
   stackTraceDepth = 100,

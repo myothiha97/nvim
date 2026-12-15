@@ -1,34 +1,34 @@
--- How a variable reads in the debug panels (Variables, Watches) and inline,
--- modelled on GoLand: `name = {type} value`, one line per variable.
+-- How a variable reads in the debug panels (Variables, Watches, Evaluate,
+-- hover) and inline, modelled on VS Code: `name = type value`, one line per
+-- variable, the value cut with "…" to the panel width.
 --
--- Delve's DAP values repeat the type in front of every compound value
--- (`chan main.Order 3/8`, `*main.Server {mu: …}`) and dap-ui printed the type
--- again before them, then wrapped up to 256 characters onto ~6 lines in the
--- 46-column sidebar. Here the value loses its type prefix, unsigned integers
--- lose Delve's ` = 0x…` suffix (GoLand's default integer format is decimal),
--- and channels read `len:3, cap:8`. The children (expand) still hold every
--- detail, and a cut value opens in full with double-click / <CR>
--- (debugging/variables.lua).
+--   buf = bytes.Buffer {buf: []uint8 len: 0, cap: 0, [], off: 0, lastRead: 0}
+--   n = 8
+--
+-- The type is shown only when Delve's value starts with it (compound values,
+-- nil pointers, interfaces): Delve prints `n = 8`, not `int 8`, and so does
+-- VS Code. It is split off so it can be dimmed (DapUIType), and Delve's noise
+-- is dropped: unsigned integers lose ` = 0x…` (decimal, as VS Code shows),
+-- channels read `len:3, cap:8`, an error reads as its message. The children
+-- (expand) still hold every detail, and a cut value opens in full with
+-- double-click / <CR> (debugging/variables.lua).
+--
+-- Until 2026-12-15 rows were GoLand-style `name = {type} value` with a cut
+-- struct collapsed to `{…}`: the type in braces on every row and no preview.
 --
 -- Pure string functions: no state, no requests. Called once per rendered
 -- variable when a panel re-renders (on stop / expand), never on keystrokes.
 -- Non-Go adapters pass through unchanged: their values don't start with
--- their type, so nothing is stripped.
+-- their type, so nothing is stripped and no type is shown.
 
 local M = {}
 
--- `context.Context(*context.timerCtx)` -> `context.Context | *context.timerCtx`
--- (GoLand's interface notation). Only `Name(Concrete)`: a func type such as
--- `func(int) string` has a space or a second paren and is left alone.
-function M.type_label(t)
-  if not t or t == "" then
-    return ""
-  end
-  local iface, concrete = t:match("^([%w_%./]+)%((%*?[%w_%./%[%]{}]+)%)$")
-  if iface then
-    return iface .. " | " .. concrete
-  end
-  return t
+-- The concrete type of an interface type, or nil:
+-- `context.Context(*context.timerCtx)` -> `*context.timerCtx`. Only
+-- `Name(Concrete)`: a func type such as `func(int) string` has a space or a
+-- second paren and is left alone.
+function M.concrete_type(t)
+  return t and t:match("^[%w_%./]+%((%*?[%w_%./%[%]{}]+)%)$")
 end
 
 -- Value text without the repeated type and Delve's noise.
@@ -84,21 +84,28 @@ function M.fit(text, width)
   return out .. "…", true
 end
 
--- The text after `{type} ` on a collapsed row, for `width` cells.
+-- True when Delve's value starts with its type (`*main.Server {…}`,
+-- `chan int 0/0`, `error(*errors.errorString) *{…}`, `time.Time(…)`): only
+-- then is the type shown on the row. Scalars and strings never carry it.
+function M.has_type(t, value)
+  if not t or t == "" or not value then
+    return false
+  end
+  local next_char = value:sub(#t + 1, #t + 1)
+  return value:sub(1, #t) == t and (next_char == " " or next_char == "(")
+end
+
+-- The value part of a row, for `width` cells.
 --   * scalars and strings: the value, cut with "…" if needed
 --   * errors: the message (`{s: "boom"}` / `{msg: "boom", …}` -> "boom")
---   * slices / arrays: `len:3, cap:3`, plus the elements if they fit whole
+--   * slices / arrays: `len:3, cap:3 [1, 2, 3]`, cut with "…"
 --   * channels: `len:3, cap:8`
---   * structs, maps, pointers, interfaces: the value only if it fits whole,
---     else `{…}` / `[…]`. A half-cut struct (`{mu: sync.Mutex {_: s…`) says
---     nothing; GoLand shows only the type. Expand for the fields.
+--   * structs, maps, pointers, interfaces: a preview of the fields, cut with
+--     "…" (VS Code). Expand for the full fields.
 ---@return string text, boolean cut
 function M.value_text(t, value, width, expandable)
   local v = M.summary(t, value)
-  if not expandable then
-    return M.fit(v, width)
-  end
-  if M.is_chan(t) then
+  if not expandable or M.is_chan(t) then
     return M.fit(v, width)
   end
   if t and t:match("^error%(") then
@@ -111,31 +118,44 @@ function M.value_text(t, value, width, expandable)
   rest = rest or v
   local len, cap, elems = rest:match("^len: (%d+), cap: (%d+), (.*)$")
   if len then
-    local head = (loaded or "") .. ("len:%s, cap:%s"):format(len, cap)
-    local full = head .. " " .. elems
-    if vim.fn.strdisplaywidth(full) <= width then
-      return full, false
-    end
-    return M.fit(head, width)
+    return M.fit((loaded or "") .. ("len:%s, cap:%s %s"):format(len, cap, elems), width)
   end
-  if vim.fn.strdisplaywidth(v) <= width then
-    return v, false
-  end
-  local first = v:sub(1, 1)
-  return (first == "[" and "[…]") or (first == "{" and "{…}") or M.fit(v, width), true
+  return M.fit(v, width)
 end
 
--- `{type}` label, at most `max` cells: an interface first drops its
--- interface name (`{*context.timerCtx}`), then the label is cut.
-function M.type_text(t, max)
-  local label = M.type_label(t)
-  if label == "" then
+-- Type label for a row, at most `max` cells, or "" when `value` doesn't carry
+-- the type (M.has_type; pass no value to always get it). An interface first
+-- (`error(*errors.errorString)`, as Delve and VS Code write it) drops its
+-- interface name when it doesn't fit (`*errors.errorString`), then is cut.
+function M.type_text(t, max, value)
+  if value ~= nil and not M.has_type(t, value) then
     return ""
   end
-  if vim.fn.strdisplaywidth(label) + 2 > max then
-    label = label:match("| (.+)$") or label
+  if not t or t == "" then
+    return ""
   end
-  return "{" .. M.fit(label, math.max(max - 2, 4)) .. "}"
+  local label = t
+  if vim.fn.strdisplaywidth(label) > max then
+    label = M.concrete_type(t) or label
+  end
+  return M.fit(label, math.max(max, 4))
+end
+
+-- Highlight group for a row's value, by what it is, so a row scans like code:
+-- strings and numbers in the editor's own syntax colours (DebugValueString /
+-- DebugValueNumber, linked in debugging/highlights.lua), nil dimmed, anything
+-- compound in the plain value colour.
+function M.value_group(t, text)
+  if text == "nil" then
+    return "DebugValueNil"
+  end
+  if text:match('^"') then
+    return "DebugValueString"
+  end
+  if text == "true" or text == "false" or text:match("^%-?[%d.]+[%deE+%-]*$") then
+    return "DebugValueNumber"
+  end
+  return "DapUIValue"
 end
 
 -- The level to skip when a variable is expanded, or nil. Delve puts a

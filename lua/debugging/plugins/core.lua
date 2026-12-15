@@ -92,6 +92,10 @@ return {
       -- lowercase = this file, uppercase = project.
       { "<leader>dm", function() require("debugging.list").open("file") end, desc = "Breakpoints (current file)" },
       { "<leader>dM", function() require("debugging.list").open("project") end, desc = "Breakpoints (project)" },
+      -- Swapped vs LazyVim (dc = continue, dC = run to cursor): Run to Cursor
+      -- is used more while stepping, so it gets the unshifted key.
+      { "<leader>dc", function() require("dap").run_to_cursor() end, desc = "Run to Cursor" },
+      { "<leader>dC", function() require("dap").continue() end, desc = "Run/Continue" },
       -- LazyVim: dB = condition. Clearing a file is more frequent, so dB clears
       -- and the condition prompt moves to dn. Condition / hit count are lowercase (dn / dh, no
       -- Shift); the log point stays dL because dl is Run Last, used far more often.
@@ -114,6 +118,7 @@ return {
       -- in a child session; see controls.lua). Same as LazyVim's for Go.
       { "<leader>dR", function() require("debugging.controls").restart() end, desc = "Restart Session" },
       { "<leader>dt", function() require("debugging.controls").stop() end, desc = "Terminate" },
+      { "<leader>dT", function() require("debugging.controls").stop_and_close() end, desc = "Terminate and Close UI" },
       -- LazyVim's dl = dap.run_last, which re-resolves ${file} against the open
       -- buffer; ours reruns the file you originally debugged (controls.lua).
       { "<leader>dl", function() require("debugging.controls").run_again() end, desc = "Run Last" },

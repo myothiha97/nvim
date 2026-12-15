@@ -3,7 +3,7 @@
 --
 -- easy-dotnet starts a session by building the project, starting its bundled
 -- netcoredbg as a debug server and attaching nvim-dap to that port. In
--- <leader>dc this file offers:
+-- <leader>dC this file offers:
 --
 --   Debug startup project     the remembered project + launch profile (asked
 --                             the first time, like Rider's startup project)
@@ -63,7 +63,7 @@ function M.rerun()
     pending = last
     vim.cmd(last)
   else
-    vim.notify("Start it again from <leader>dc or the test (this session has no replayable command)", vim.log.levels.INFO)
+    vim.notify("Start it again from <leader>dC or the test (this session has no replayable command)", vim.log.levels.INFO)
   end
 end
 
