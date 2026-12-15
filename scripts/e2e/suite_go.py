@@ -737,8 +737,11 @@ def _(c):
     time.sleep(0.8)
     n.keys("<BS><BS>30<CR>")
     time.sleep(1.2)
-    # Read back through the adapter: the panel itself keeps showing 29 (known
-    # issue in lua/debugging/README.md, Delve serves the values of the stop).
+    v = scopes(n)
+    c.check(re.search(r"^\s+Age = 30$", v, re.M) and "Age: 30" in v, "Variables: the panel shows Age = 30 (row and u's preview)", v)
+    c.check("Note = " in v, "Variables: expanded rows stay expanded after the edit", v)
+    c.check("u.Age = 30" in panel_text(n, "dapui_watches"), "Watches: the `u.Age` watch shows 30 too", panel_text(n, "dapui_watches"))
+    # and Delve really holds it (fresh read through the adapter)
     n.lua("""
       local s = require('dap').session(); _G.__age = nil
       s:request('scopes', { frameId = s.current_frame.id }, function(_, res)

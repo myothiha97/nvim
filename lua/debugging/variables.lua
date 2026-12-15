@@ -232,7 +232,20 @@ function M.new(client, send_ready, opts)
             if value ~= "" then
               nio.run(function()
                 client.lib.set_variable(parent_ref, variable, value)
-                send_ready()
+                -- Delve serves a handle's values as loaded when the handle
+                -- was made, so re-reading the stop's handles showed the old
+                -- value. A fresh `scopes` makes new handles. Sent through
+                -- nvim-dap's session, not dap-ui's client: dap-ui's listeners
+                -- skip responses to its own client's requests (request_seqs
+                -- in dapui/client/init.lua), and those listeners are what
+                -- redraw Variables, Watches and Call Stack after a stop.
+                local session = require("dap").session()
+                local frame = session and session.current_frame
+                if frame then
+                  session:request("scopes", { frameId = frame.id }, function() end)
+                else
+                  send_ready()
+                end
               end)
             end
           end
