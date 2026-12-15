@@ -71,11 +71,13 @@ end
 
 -- Cut `text` to `width` display cells, ending in "…" when cut.
 function M.fit(text, width)
-  if width <= 1 then
-    return "…", true
-  end
+  -- Fits first: with the width check first, a 1-cell column (single-digit
+  -- goroutine ids in Call Stack) turned every "7" into "…".
   if vim.fn.strdisplaywidth(text) <= width then
     return text, false
+  end
+  if width <= 1 then
+    return "…", true
   end
   local out = vim.fn.strcharpart(text, 0, width - 1)
   while vim.fn.strdisplaywidth(out) > width - 1 do
