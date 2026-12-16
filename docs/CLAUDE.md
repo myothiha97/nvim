@@ -73,8 +73,9 @@ Preserve that reasoning when editing around it.
 - Do NOT override snippets provider `opts.search_paths` - blink.cmp defaults already include `~/.config/nvim/snippets/`
 - No placeholder text after accepting: snippets insert empty tabstops (`${1:object}` -> `${1}`,
   snippets provider `transform_items`), and gopls has `usePlaceholders = false` (`lsp.lua`),
-  so a Go function inserts `name()` with the cursor inside. TS: `completeFunctionCalls = false`
-  and `auto_brackets` off, so a TS function inserts the bare name
+  so a Go function inserts `name()` with the cursor inside. TS and Lua get the same from blink
+  `auto_brackets` (on since 2026-12-16), with vtsls `completeFunctionCalls = false` and lua_ls
+  `callSnippet = "Disable"` so neither server sends its own argument placeholders
 - Snippet fields have no fill (`SnippetTabstop*` bg NONE in solarized-osaka). Insert `<Tab>`
   (keymaps.lua) is cursortab/NES/indent, NOT a snippet jump; leaving insert ends a snippet
 - Go typos are filtered by gopls, not blink: gopls drops any candidate its matcher rejects

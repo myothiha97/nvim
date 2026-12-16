@@ -57,7 +57,9 @@ return {
       },
       completion = {
         accept = {
-          auto_brackets = { enabled = false },
+          -- Accepting a function inserts `name(|)`, cursor inside. Skipped when the
+          -- item already brings its own brackets (gopls, snippets).
+          auto_brackets = { enabled = true },
         },
         ghost_text = { enabled = false },
         list = {

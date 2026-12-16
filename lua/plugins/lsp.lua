@@ -140,6 +140,12 @@ return {
               codeLens = {
                 enable = false,
               },
+              -- Insert only the function name on accept. LazyVim's "Replace"
+              -- inserts the whole call with placeholders (`opts?`, `callback?`),
+              -- and leaving the snippet early leaves them as invalid Lua.
+              completion = {
+                callSnippet = "Disable",
+              },
             },
           },
         },

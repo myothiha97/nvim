@@ -25,10 +25,10 @@ FRECENCY = os.path.expanduser("~/.local/state/nvim/blink/cmp/frecency.dat")
 def setup():
     assert "e2e" in os.path.basename(FX), "refusing to wipe a folder without 'e2e' in its name"
     shutil.rmtree(FX, ignore_errors=True)
-    for app in ("blinkgo", "blinkts"):
+    for app in ("blinkgo", "blinkts", "blinklua"):
         shutil.copytree(os.path.join(HERE, "fixtures", app), os.path.join(FX, app))
     subprocess.run(["npm", "ci", "--silent"], cwd=FX + "/blinkts", check=True)
-    for app, ignore in (("blinkgo", ""), ("blinkts", "node_modules\n")):
+    for app, ignore in (("blinkgo", ""), ("blinkts", "node_modules\n"), ("blinklua", "")):
         d = os.path.join(FX, app)
         open(os.path.join(d, ".gitignore"), "w").write(ignore)
         for cmd in (["git", "init", "-q"], ["git", "add", "-A"],
@@ -219,6 +219,20 @@ def _(c):
     n = session(c, "blinkts", "src/service.ts", "vtsls")
     accept_plain(c, n, "E2E", "clg", "console.log();", ");")
     accept_plain(c, n, "E2E", "fil", ".filter(() => {", ".filter")
+    # blink auto_brackets: a function or method gets `()`, cursor inside, insert mode.
+    accept_plain(c, n, "E2E", "handleReq", "handleRequest()", ")")
+    accept_plain(c, n, "E2E", "userService.repository.findUs", "userService.repository.findUserByEmail()", ")")
+
+
+@test("lua/accept-function-brackets")
+def _(c):
+    n = session(c, "blinklua", "main.lua", "lua_ls")
+    # lua_ls callSnippet = "Disable": no `name(arg, opts?)` placeholders; blink adds `()`.
+    accept_plain(c, n, "E2E", "format_us", "format_user()", ")")
+    accept_plain(c, n, "E2E", "M.handle_req", "M.handle_request()", ")")
+    accept_plain(c, n, "E2E", "string.form", "string.format()", ")")
+    # Not a function: no brackets.
+    accept_plain(c, n, "E2E", "request_co", "request_count", "")
 
 
 # ------------------------------------------------------------------------- TS
