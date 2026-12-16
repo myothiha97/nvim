@@ -34,7 +34,7 @@ local keywords = {
   -- an internal name; `todo` still matches through `alt`, and the pickers still filter
   -- on `todo` / `TODO`.
   TODO = { icon = " ", color = "hint" },
-  todo_mine = { icon = " ", color = "hint", alt = { "todo", "Todo" } },
+  todo = { icon = " ", color = "hint", alt = { "todo", "Todo" } },
   -- Your own review notes on code you are reading: AI-generated, a teammate's, or your own.
   -- The key `comment` already matches `comment:`, so `alt` only adds the titlecase form.
   comment = { icon = " ", color = "hint", alt = { "Comment" } },
