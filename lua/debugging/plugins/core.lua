@@ -182,6 +182,13 @@ return {
         end
       end
 
+      -- Full inline values for K (debugging/inline.lua): one stop at a time.
+      local inline = require("debugging.inline")
+      dap.listeners.before.event_stopped["debugging_inline"] = inline.reset
+      dap.listeners.after.event_terminated["debugging_inline"] = inline.reset
+      dap.listeners.after.event_exited["debugging_inline"] = inline.reset
+      dap.listeners.after.disconnect["debugging_inline"] = inline.reset
+
       -- Go panic: show the message, stop on your line, not runtime/panic.go
       -- (delve.lua, "Panic / fatal error stops"). One table check per stop.
       dap.listeners.after.event_stopped["debugging_panic"] = delve.on_stopped

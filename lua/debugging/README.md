@@ -27,7 +27,8 @@ Plan and research: `/mnt/project-files/go-debugger/go-debugger-gui-plan.md`
 | `mouse.lua` | Click the gutter (sign area or line number) to toggle a breakpoint without moving the cursor; fold cells still fold |
 | `menu.lua` | Right-click menu: debug entries for the clicked line, at most 5, chosen per state (stopped / breakpoint / test file); in test files also Run Test, Run File Tests, Show Test Output (not counted in the 5) |
 | `hover.lua` | While stopped, mouse hover shows the value of the hovered expression (called from `config/mouse-hover.lua`; LSP hover is the fallback) |
-| `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context) |
+| `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context); `K` there shows it in a float |
+| `inline.lua` | While stopped, `K` on a code line shows its inline values in full in a float, or says the line has none (no session: LSP hover); the float `K` in Variables / Watches uses too |
 | `tree_keys.lua` | `h` / `l` in Variables, Call Stack, Watches and the Evaluate float, like the Snacks explorer |
 | `values.lua` | How a value reads in a panel row: type only where Delve's value carries it, `len:3, cap:8`, error messages, decimal integers, cut to fit (pure string functions) |
 | `variables.lua`, `watches.lua` | Variables and Watches rows, VS Code-style `name = type preview…`, one line each (replace dap-ui's row renderers) |
@@ -109,7 +110,9 @@ Watches, Evaluate float), `e` edits a value, a watch or the Evaluate
 expression in a floating input (`<CR>` applies, `<Esc>` cancels), `w` (or right-click →
 Add to Watches) watches a variable, `y` (or right-click → Copy Value) copies
 the full value to the clipboard (Variables, Watches; `v`/`V` then `y` still
-yanks panel text), `o` opens a frame,
+yanks panel text), `K` shows the row's full value in a float (Variables,
+Watches; closes when the cursor moves, `K` twice enters it; a row with no
+value, such as `Locals:`, says so), `o` opens a frame,
 `t` toggles runtime-internal frames (Call Stack) or enables/disables (Breakpoints).
 In Call Stack, `K` or resting the mouse on a frame / goroutine row shows its
 full function name and `file:line` (the row cuts them); the float closes when
@@ -194,7 +197,10 @@ Inline values in the code (nvim-dap-virtual-text, `plugins/ui.lua`) follow
 GoLand too: `name: value` after the end of the line, cleaned the same way and
 capped at 60 characters, so the code never shifts while you step. On a line
 longer than the window the value sits past the right edge; the panel and hover
-still show it.
+still show it, and `K` on the line shows every value there in full in a float
+(`inline.lua`; on a line without inline values `K` says so, `<leader>k` is
+the LSP hover; with no stopped session `K` is the LSP hover as usual). They use the warm `comment.neutral` grey from the
+palette (`highlights.lua`), not `Comment`.
 
 ## Languages
 

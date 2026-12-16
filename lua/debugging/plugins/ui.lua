@@ -81,9 +81,12 @@ return {
       -- shifting it right by a different amount on every step. At the line end
       -- the code never moves (GoLand, VS Code). Trade-off: on a line longer
       -- than the window the value sits past the right edge; the panel and
-      -- hover still show it.
+      -- hover still show it, and K on the line shows them in full
+      -- (debugging/inline.lua).
       virt_text_pos = "eol",
-      display_callback = function(variable, _, _, _, opts)
+      display_callback = function(variable, buf, _, node, opts)
+        -- Full value kept for K on this line (debugging/inline.lua).
+        require("debugging.inline").record(variable, buf, node)
         -- Same cleanup as the panel rows (type prefix, ` = 0x…`, len/cap).
         local values = require("debugging.values")
         local value = values.fit(values.summary(variable.type, variable.value):gsub("%s+", " "), 60)
