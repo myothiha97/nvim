@@ -117,6 +117,8 @@ Others:
 - Gutter click: remove `require("debugging.mouse").setup()` in `plugins/core.lua`.
 - Breakpoint persistence: remove `require("debugging.breakpoints").setup()` there.
 - Watches auto-open / duplicate skip: remove the `watches.add` wrapper in `layout.lua`.
+- Stop detaches from attached Go processes: empty `DETACH_ON_STOP` in `controls.lua`
+  (Stop then kills them again).
 - `envFile` in launch.json: remove the `if config.envFile ~= nil` block in `delve.lua` `M.on_config`
   (Delve then ignores the key and the program starts without the file's variables).
 

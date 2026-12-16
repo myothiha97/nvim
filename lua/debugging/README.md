@@ -217,9 +217,10 @@ that only map to that language's file: the menu's Debug Test table (by
 filetype) and controls.lua's Restart / Run Again table (by adapter type, C#
 only, because its sessions attach to a one-off debug server).
 
-Stop ends the debuggee for attached processes too (nvim-dap sends
-`terminate`), except Node, whose js-debug only detaches. GoLand / VS Code
-detach instead.
+Stop on an attached Go process detaches and leaves it running, as GoLand / VS
+Code do ("Detached: process N keeps running"); Run Again re-attaches to it.
+Node's js-debug detaches by itself. Other languages keep nvim-dap's default
+Stop. Launch sessions always end the program.
 
 Per-project settings (args, env, a `.env` file via `envFile`, a different entry point): `.vscode/launch.json`, see MAINTENANCE.md §2.
 
