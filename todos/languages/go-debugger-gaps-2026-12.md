@@ -1,4 +1,4 @@
-# Go debugger: close gaps 1–7 (handoff, 2026-12-16)
+# Go debugger: close gaps 1–5, 7, 8 (handoff, 2026-12-16)
 
 Status: open. Planned for a fresh session. Written at the end of the session that
 shipped PR #138 (`K` float for inline / Variables / Watches values, neutral grey
@@ -49,12 +49,13 @@ One branch + PR per feature, or one PR with one commit per feature. Worktree fro
      Low frequency (a few times a month at most); workarounds until then: Watch /
      Evaluate `rows[100]` or `rows[64:128]`, or a conditional breakpoint in the loop.
   5. **Gap 5** remote / Docker attach (ledgerflow has `docker-compose.yml`).
-- **Gaps 6 and 7: recommended to DEFER** (awaiting Myo's confirmation). 6 core dumps:
-  very low value (panics are logged by the recovery middleware; hangs use SIGQUIT /
-  pprof; Delve reads no macOS cores). 7 data breakpoints: about once a month or less,
-  but saves an hour when a "who mutated this?" bug hits; build it then. Alternatives
-  today: `gr` on the field + breakpoints at each write, conditional breakpoints,
-  `go test -race`.
+  6. **Gap 7** data breakpoints (Myo, 2026-12-16: included for its value when a
+     "who mutated this?" bug hits).
+  7. **Gap 8** Call Stack filter, Delve-side (see "Gap 8 plan").
+- **Gap 6 core dumps: DEFERRED** (Myo, 2026-12-16). Very low value: panics are logged
+  by the recovery middleware, hangs use SIGQUIT / pprof, Delve reads no macOS cores.
+- **Variables filter: SKIPPED** (Myo, 2026-12-16). Few locals per frame; `/` search
+  already jumps to a name.
 
 ## Gaps, with what was verified in Delve 1.27.2's source
 
@@ -120,10 +121,23 @@ changes current performance. **C chosen.**
 Gap 7 is low risk to existing behaviour (own requests, nvim-dap never sends
 `setDataBreakpoints`); its limits are Delve / hardware ones, same as VS Code.
 
-Not today (gap 8, design agreed in principle): filter mode in Variables / Call Stack,
-`f` set or edit a filter (input prompt), `F` clear; title shows `filter: <text>`;
-matches plus their parents; Call Stack matches goroutine id / function / pprof label.
-Searches loaded rows only (same as VS Code). Plain `/` search already works.
+## Gap 8 plan: Call Stack filter done by Delve (Myo, 2026-12-16)
+
+Delve filters goroutines itself (`goroutineFilters`, parsed by
+`service/api/command.go` `ParseGoroutineArgs`): `-with` / `-without` on `curloc`,
+`userloc`, `goloc`, `startloc` (location regexp), `label key=value`, `running`,
+`user`. So no change to how Call Stack draws rows:
+
+- `f` in Call Stack: prompt (`prompts.lua` floating input) for a filter; plain text
+  becomes `-with curloc <text>`; full Delve syntax passes through. Sent as
+  `dlv config goroutineFilters <filter>` through the REPL evaluate path; Delve answers
+  with `invalidated`, and `plugins/core.lua` already refetches threads on it.
+- `F`: clear (`dlv config goroutineFilters` with an empty value; verify the exact form).
+- Panel title shows `filter: <text>` while set (`layout.lua` TITLES hint).
+- Check before building: is the stopped goroutine still listed when it does not
+  match? If Delve hides it, keep it visible or say so in the title.
+- Keys `f` / `F` must be free in `dapui_stacks` (conflict check, ask Myo).
+- Session-only; cleared when the session ends.
 
 ## Test setup (worked on 2026-12-16)
 
@@ -149,3 +163,52 @@ Searches loaded rows only (same as VS Code). Plain `/` search already works.
 Remove the worktree and both `nvim-e2e-<name>` links, and the
 `~/.local/state/nvim-e2e-<name>` / `~/.cache/nvim-e2e-<name>` dirs. Never delete
 branches unless Myo asks.
+
+## Remaining gaps NOT in this plan (record, 2026-12-16)
+
+Status of every other row of `docs/advance-features/debugging/vscode-go-gap-analysis-2026-12-15.md`
+after PR #135 and #138. Pick from here only with a real need (rules.md rule 9).
+
+Done since 2026-12-15: 1.1 stop reason, 1.10 frame columns (#135); 2.6 full value view
+(`K` float, #138); 5.5 inline values in full (`K`, #138); 8.7 debug state in the
+statusline (`Stopped at line N`, LazyVim lualine).
+
+| # | Gap | Status | Note |
+|---|---|---|---|
+| 6 (audit) | Core dumps (`dlv core`) | deferred | see Decisions |
+| 1.2 | Runtime frames folded per run ("Show N More Stack Frames") | partial | `t` hides / shows them per goroutine |
+| 1.3 | Frames past 100 (`stackTraceDepth`); paged stack loading | gap | raise the limit per project in launch.json if ever needed |
+| 1.4 | Frame-fetch cost with hundreds of goroutines | to measure | collapsed goroutines fetch no frames |
+| 1.11 | Different editor decoration for a selected non-top frame | to check | |
+| 2.2 | Filter Variables | skipped | `/` search |
+| 2.4 / 6.2 | Memory view (read / write) | gap, low | Delve supports readMemory / writeMemory |
+| 2.7 | Registers scope (`showRegisters`) | gap, trivial, low value | one option in `delve.lua` |
+| 2.8 | Read-only / deprecated rows styled (presentationHint) | gap, low | |
+| 3.1 | Watch section always visible | by choice | joins the sidebar once a watch exists |
+| 3.2 | Watches while running show "not available" | to check | |
+| 4.1 | One consistent Breakpoints view (two kinds of "disabled") | partial | dap-ui `t` vs our saved `db` |
+| 4.2 | Triggered breakpoint ("wait for breakpoint") | gap | client-side, buildable on nvim-dap |
+| 4.3 | Inline / column breakpoints | gap, low | nvim-dap is per line; large custom layer |
+| 4.4 | Unverified breakpoint shows the reason | partial | hollow red sign, no reason |
+| 4.6 | Breakpoints in the scrollbar | gap, low | |
+| 5.1 | Exception widget under the panicking line | partial | notify + jump to your frame |
+| 5.2 | "debug test" CodeLens | partial | right-click Debug Test, `<leader>td` |
+| 5.7 | F-key layer (F5 / F9 / F10 / F11) | gap | keymap decision |
+| 6.1 | Disassembly, instruction stepping | gap, low | nvim-dap-disasm exists |
+| 7.1 | Filter / find in the REPL | gap | |
+| 8.3 | preLaunchTask / postDebugTask | gap | overseer.nvim could provide it |
+| 8.4 | Compound configs | gap, low | |
+| 8.5 | serverReadyAction | gap, low | |
+| 8.6 | stdin for the program (`integratedTerminal`) | gap | only for interactive CLIs |
+| 8.11 | Send a session snapshot to the AI chat | gap, optional | CodeCompanion |
+
+Blocked for everyone, including VS Code (Delve's DAP has no support): set next
+statement, step into target, restart frame, per-goroutine pause / step, goroutine
+state / created-by / wait reason (GoLand gets them over Delve's JSON-RPC), REPL
+completion. Go has no hot reload; step back needs `rr` (Linux only).
+
+Neovim UI limits: no expandable tree inside a hover tooltip (the `K` float and
+`<leader>de` cover it), no drag-and-drop panes, no graphical hex / memory editor.
+
+Other languages: `todos/languages/debugger-other-languages.md` (2026-12-16 audit
+section) and `todos/languages/ts-launch-needs-tsx.md`.
