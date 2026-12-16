@@ -1424,6 +1424,90 @@ def _(c):
     bad, msgs = errors_in_messages(n)
     c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
 
+# ---------------------------------------------------------------- envFile (gap 3, 2026-12-16)
+# Real path: /tmp is a symlink to /private/tmp on macOS. getcwd() (so ${workspaceFolder}) and Delve's own
+# folder must agree, or `go build` says the package is "outside main module".
+ENVAPP = os.path.realpath(FX) + "/goenv"
+ENV_MAIN = """package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	port := os.Getenv("PORT")
+	appEnv := os.Getenv("APP_ENV")
+	quoted := os.Getenv("QUOTED")
+	fmt.Println("env", port, appEnv, quoted)
+}
+"""
+ENV_LAUNCH = {
+    "version": "0.2.0",
+    "configurations": [
+        {"name": "envpresent", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}",
+         "envFile": "${workspaceFolder}/.env", "env": {"APP_ENV": "fromjson"}},
+        {"name": "envabsent", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}",
+         "envFile": "${workspaceFolder}/missing.env"},
+    ],
+}
+
+
+def make_envapp():
+    """Own folder, so goapp's config picker (used by every other scenario) gains no entries."""
+    import shutil, subprocess
+    shutil.rmtree(ENVAPP, ignore_errors=True)
+    os.makedirs(ENVAPP + "/.vscode")
+    files = {"go.mod": "module example.com/goenv\n\ngo 1.25\n", "main.go": ENV_MAIN,
+             ".env": "# settings\nPORT=8080\nexport APP_ENV=fromfile # launch.json env wins\nQUOTED=\"a # b\"\n",
+             ".vscode/launch.json": json.dumps(ENV_LAUNCH, indent=2)}
+    for name, text in files.items():
+        with open(os.path.join(ENVAPP, name), "w") as f:
+            f.write(text)
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=ENVAPP, check=True)
+
+
+@test("go/launch-envfile")
+def _(c):
+    make_envapp()
+    clean_bp_store()
+    c.n = n = open_nvim(ENVAPP, ["main.go"])
+    n.keys(":12<CR><BP>")
+    pick_config(n, "envpresent")
+    wait_stopped(n, line=12)
+    v = scopes(n)
+    c.shot("envfile_stop")
+    c.check(re.search(r'port = "8080"', v), "envFile value reaches the program (PORT=8080)", v)
+    c.check(re.search(r'appEnv = "fromjson"', v), "launch.json env wins over envFile (APP_ENV)", v)
+    c.check(re.search(r'quoted = "a # b"', v), "quoted value keeps its # (QUOTED)", v)
+    # Run Again replays the resolved session config: it must re-read the edited file.
+    with open(ENVAPP + "/.env", "w") as f:
+        f.write("PORT=9090\nAPP_ENV=fromfile\n")
+    n.keys("<leader>dt")
+    wait_no_session(n, 20)
+    time.sleep(1.0)
+    n.keys("<leader>dl")
+    wait_stopped(n, line=12)
+    v = scopes(n)
+    c.check(re.search(r'port = "9090"', v), "Run Again re-reads the edited envFile (PORT=9090)", v)
+    c.check(re.search(r'appEnv = "fromjson"', v), "Run Again: launch.json env still wins (APP_ENV)", v)
+    n.keys("<leader>dt")
+    wait_no_session(n, 20)
+    time.sleep(1.5)  # human pause: the ended session's last messages land before the next launch
+    # Missing file: the launch is refused with an error naming it, nothing starts.
+    pick_config(n, "envabsent")
+    # Two lines (ours + nvim-dap's "Run aborted") give a hit-enter prompt: read the screen, then <CR>.
+    scr = n.wait_screen(r"Run aborted", 15, "abort message")
+    c.shot("envfile_missing")
+    c.check("envFile not found or unreadable:" in scr and "missing.env" in scr, "missing envFile: error names the file", scr[-600:])
+    n.keys("<CR>", settle=0.6)
+    c.check("Press ENTER" not in n.screen(), "one <CR> clears the prompt", n.screen()[-400:])
+    c.check(n.lua("return require('dap').session() == nil"), "missing envFile: no session started")
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+
+
 if __name__ == "__main__":
     rep = int(os.environ.get("REPEAT", "1"))
     only = sys.argv[1:] or None

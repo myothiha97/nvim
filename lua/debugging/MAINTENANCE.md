@@ -49,6 +49,14 @@ from `<leader>dC`.
 
 For a test package use `"mode": "test"` and `"program": "${workspaceFolder}/pkg/x"`.
 
+Settings in a `.env` file (read by `os.Getenv`, loaded only by a Makefile's
+`-include .env`): add `"envFile": "${workspaceFolder}/.env"` (a string or a list;
+later files win). `KEY=VALUE`, `export KEY=VALUE`, quotes and `#` comments are
+read; `env` in the same configuration wins over the file. The file is re-read on
+every launch. If it is missing, the launch stops with "envFile not found or
+unreadable: <path>", as in VS Code. Delve has no such option, so `delve.lua` reads
+it (`apply_env_file`).
+
 ## 3. Too many goroutines in Call Stack
 
 Per project, add to that launch.json configuration:
@@ -109,6 +117,8 @@ Others:
 - Gutter click: remove `require("debugging.mouse").setup()` in `plugins/core.lua`.
 - Breakpoint persistence: remove `require("debugging.breakpoints").setup()` there.
 - Watches auto-open / duplicate skip: remove the `watches.add` wrapper in `layout.lua`.
+- `envFile` in launch.json: remove the `if config.envFile ~= nil` block in `delve.lua` `M.on_config`
+  (Delve then ignores the key and the program starts without the file's variables).
 
 ## 9. Turn the whole thing off
 

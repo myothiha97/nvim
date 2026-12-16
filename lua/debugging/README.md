@@ -221,7 +221,7 @@ Stop ends the debuggee for attached processes too (nvim-dap sends
 `terminate`), except Node, whose js-debug only detaches. GoLand / VS Code
 detach instead.
 
-Per-project settings (args, env, a different entry point): `.vscode/launch.json`, see MAINTENANCE.md §2.
+Per-project settings (args, env, a `.env` file via `envFile`, a different entry point): `.vscode/launch.json`, see MAINTENANCE.md §2.
 
 ## Goroutine list freshness
 
