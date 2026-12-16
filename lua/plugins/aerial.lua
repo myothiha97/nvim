@@ -187,7 +187,7 @@ end
 -- these are fixed hex values, not theme links. They are muted and sit at the
 -- weight of the theme's syntax colours. The icon shapes stay LazyVim's, except
 -- methods (see opts.icons).
--- (The snacks symbol pickers, <leader>ss, keep their own.)
+-- (The snacks symbol pickers, <leader>st, keep their own.)
 local JB_RED = "#DB5C5C" -- method (JetBrains: method, lambda)
 local JB_ORANGE = "#C77D55" -- variable, constant, parameter
 local JB_BLUE = "#548AF7" -- class, record, type
@@ -209,7 +209,7 @@ local KIND_COLORS = {
 }
 -- Theme links (Myo's picks, 2026-11-11): structs keep aerial's default yellow
 -- (`Type`); struct fields and interface members (Field) are cyan like their
--- icons in the <leader>ss picker (`@variable.member`); the rest have no
+-- icons in the <leader>st picker (`@variable.member`); the rest have no
 -- JetBrains colour.
 local KIND_LINKS = {
   Struct = "Type",
