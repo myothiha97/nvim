@@ -94,7 +94,7 @@ When opening a new repo:
 2. **Fold everything.** Press `zM` to collapse all functions — you see the
    shape of the file at a glance.
 3. **Outline the file.** Open document symbols with your picker
-   (`<leader>ss` in this config). Read function names like a table of
+   (`<leader>st` in this config). Read function names like a table of
    contents.
 4. **Follow `gd` into 2-3 key functions.** Don't read everything. Pick the
    most important-looking entry point and trace it.
@@ -116,7 +116,7 @@ When asked to understand how feature X works:
 ### When the file is too large
 
 - `zM` then `zo` only what matters.
-- Use the outline picker (`<leader>ss`) instead of scrolling.
+- Use the outline picker (`<leader>st`) instead of scrolling.
 - Split the screen (`:split` / `<C-w>s`) so you can see two parts at once.
 - Use marks (`ma`, `mb`) to ping-pong between two locations.
 
@@ -139,7 +139,7 @@ K                         Hover documentation
 <leader>ca                Code actions
 <leader>rn                Rename symbol
 [d  /  ]d                 Prev / next diagnostic
-<leader>ss                Document symbols (this file)
+<leader>st                Document symbols (this file)
 <leader>sS                Workspace symbols (whole project)
 ```
 
@@ -365,7 +365,7 @@ not just a writing tool.
 
 1. `cat README.md` (or open it in Neovim).
 2. Open the entry point file. `zM` to collapse.
-3. `<leader>ss` for the outline. Read the function names.
+3. `<leader>st` for the outline. Read the function names.
 4. Pick the 3 most interesting functions. `gd` into each.
 5. `<leader>sg` for "main", "init", "start" — find the bootstrapping path.
 6. Set global marks (`mA`, `mB`) on the two most important files.
@@ -452,7 +452,7 @@ one week:
 
 ### Week 2: Pickers
 
-- Use the document symbols picker (`<leader>ss`) instead of scrolling.
+- Use the document symbols picker (`<leader>st`) instead of scrolling.
 - Use live grep (`<leader>sg`) instead of `:vimgrep` or `find`.
 - Goal: open any file in your config in under 3 seconds.
 

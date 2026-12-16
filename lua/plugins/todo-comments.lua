@@ -25,14 +25,12 @@ local keywords = {
   -- Two distinct keywords on purpose. Matching is case-sensitive (highlight.lua uses `\C`),
   -- so `TODO:` and `todo:` resolve to separate tags and can be filtered independently:
   --   TODO -> teammates' shouty uppercase comments, listed by <leader>sT
-  --   todo -> your own personal marker, this is what <leader>st lists
+  --   todo -> your own personal marker, this is what <leader>ss lists
   --
-  -- WARN: SILENT FAILURE: the personal key must NOT be `todo`. The plugin names highlight
-  -- groups `TodoBg<key>`, and Neovim group names ignore case, so `TodoBgTODO` and
-  -- `TodoBgtodo` are ONE group. It is defined with `hi def`, so whichever key `pairs()`
-  -- visits first paints both tags and the other colour is dropped. The key below is only
-  -- an internal name; `todo` still matches through `alt`, and the pickers still filter
-  -- on `todo` / `TODO`.
+  -- WARN: SILENT FAILURE: `TODO` and `todo` share one highlight group. The plugin names
+  -- groups `TodoBg<key>`, and Neovim group names ignore case. This is safe only while both
+  -- entries use the same colour. To give them different colours, rename the `todo` key
+  -- (`todo` still matches through `alt`), or one colour is silently dropped.
   TODO = { icon = " ", color = "hint" },
   todo = { icon = " ", color = "hint", alt = { "todo", "Todo" } },
   -- Your own review notes on code you are reading: AI-generated, a teammate's, or your own.
@@ -155,7 +153,7 @@ return {
       { "<leader>st", false },
       { "<leader>sT", false },
       {
-        "<leader>st",
+        "<leader>ss",
         picker("todo"),
         desc = "Personal todos",
       },

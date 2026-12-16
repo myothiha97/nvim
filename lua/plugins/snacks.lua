@@ -984,7 +984,9 @@ return {
       desc = "Diagnostics (workspace)",
     },
     {
-      "<leader>ss",
+      -- Only reached in buffers with no LSP. LSP buffers get the buffer-local
+      -- <leader>st from lua/plugins/lsp.lua.
+      "<leader>st",
       function()
         Snacks.picker.lsp_symbols({
           filter = {

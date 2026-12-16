@@ -65,6 +65,18 @@ return {
             { "<c-k>", false, mode = "i" },
             { "<leader>cc", false, mode = { "n", "x" } },
             { "<leader>cC", false, mode = "n" },
+            -- <leader>ss lists personal todos (plugins/todo-comments.lua), so LSP
+            -- symbols moved to <leader>st. LazyVim's buffer-local <leader>ss must
+            -- go, or it wins over the todo picker in every LSP buffer.
+            { "<leader>ss", false },
+            {
+              "<leader>st",
+              function()
+                Snacks.picker.lsp_symbols({ filter = LazyVim.config.kind_filter })
+              end,
+              desc = "LSP Symbols",
+              has = "documentSymbol",
+            },
             -- snacks words is on (plugins/snacks.lua), which enables LazyVim's
             -- reference jumps. `]]`/`[[` stay (native section motions are near
             -- useless in TS/Go). <A-n>/<A-p> go: Ghostty sends Cmd+n/p to tmux as

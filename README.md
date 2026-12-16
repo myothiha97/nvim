@@ -206,7 +206,7 @@ gopls.
 | --------------------------- | ------------------------------------------------------------ |
 | `<leader>cs`                | Symbols outline (aerial), opens collapsed                    |
 | `l` · `s` (in the outline)  | Expand a row or jump to it · scroll the code to the symbol   |
-| `<leader>ss`                | LSP symbol picker                                            |
+| `<leader>st`                | LSP symbol picker                                            |
 | `<leader>uB`                | Toggle the aerial breadcrumb in the statusline (off)         |
 | `<leader>cc` · `<leader>ce` | Quickfix · location list (Trouble)                           |
 | `<leader>m`                 | Mark line/selection into quickfix (persists across restarts) |
