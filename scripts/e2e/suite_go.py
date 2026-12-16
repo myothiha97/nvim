@@ -1639,6 +1639,151 @@ def _(c):
             os.kill(pid, 9)
 
 
+# ---------------------------------------------------------------- gap 4 keys (2026-12-17)
+def where(n):
+    return n.lua("return { vim.fn.fnamemodify(vim.api.nvim_buf_get_name(0), ':.'), vim.fn.line('.') }")
+
+
+def reg(n):
+    return n.lua("return vim.fn.getreg('\"')") or ""
+
+
+def open_rows(n, ft):
+    """Rows of panel `ft` that show the expanded fold icon (text of each)."""
+    return n.lua("""
+      local ft = ...
+      local icon = require('dapui.config').icons.expanded
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.bo[b].filetype == ft then
+          local out = {}
+          for _, l in ipairs(vim.api.nvim_buf_get_lines(b, 0, -1, false)) do
+            if vim.startswith(vim.trim(l), icon) then out[#out + 1] = l end
+          end
+          return out
+        end
+      end
+      return {}
+    """, ft) or []
+
+
+@test("go/gap4-keys")
+def _(c):
+    """]r / [r next / previous breakpoint, Y Copy as Expression, zM Collapse All."""
+    n = go(c)
+    # A. ]r / [r without a session: two breakpoints here, one in a file that is then closed.
+    n.keys(":25<CR><BP>:38<CR><BP>")
+    n.keys(":e calc/calc.go<CR>", settle=0.4)
+    n.keys(":4<CR><BP>")
+    n.keys(":bd<CR>", settle=0.5)
+    c.check(n.lua("return vim.fn.bufloaded('calc/calc.go') == 0") and where(n)[0] == "main.go", "calc.go closed, back in main.go", where(n))
+    n.keys("gg")
+    n.keys("]r", settle=0.3)
+    c.check(where(n) == ["main.go", 25], "]r from line 1 -> main.go:25", where(n))
+    n.keys("]r", settle=0.3)
+    c.check(where(n) == ["main.go", 38], "]r -> main.go:38", where(n))
+    n.keys("]r", settle=0.5)
+    c.check(where(n) == ["calc/calc.go", 4], "]r -> the closed file calc/calc.go:4 (project order: by file, then line)", where(n))
+    n.keys("[r", settle=0.5)
+    c.check(where(n) == ["main.go", 38], "[r from the first breakpoint wraps to the last", where(n))
+    n.keys("2]r", settle=0.5)
+    c.check(where(n) == ["main.go", 25], "2]r skips one (38 -> calc:4 -> 25)", where(n))
+    n.keys("<C-o>", settle=0.3)
+    c.check(where(n) == ["main.go", 38], "<C-o> returns to where ]r jumped from", where(n))
+    n.keys("<BPD>", settle=0.3)  # disable the breakpoint on 38
+    n.keys(":30<CR>]r", settle=0.3)
+    c.check(where(n) == ["main.go", 38], "a disabled breakpoint still counts (as in the <leader>dm list)", where(n))
+    # 38 stays disabled: it is in the loop before greet, so enabled it would be the first stop.
+    # ]r still counts it, which the "]r from a panel" check below relies on.
+    # calc.go:4 (inside Add, called in a loop before greet) would be hit first: remove it.
+    n.keys(":e calc/calc.go<CR>", settle=0.4)
+    n.keys(":4<CR><BP>")
+    n.keys(":e main.go<CR>", settle=0.4)
+
+    # B. In a session: Y, zM, and ]r from a panel.
+    n.keys(":25<CR>")
+    pick_config(n)
+    wait_stopped(n, line=25)
+    time.sleep(0.8)
+    panel_cursor(n, "dapui_scopes", " u = ")
+    n.keys("l", settle=0.8)
+    for name in ("Tags = ", "Meta = "):
+        panel_cursor(n, "dapui_scopes", name)
+        n.keys("l", settle=0.8)
+    v = scopes(n)
+    cases = [("Name = ", "u.Name"), ("[0] = ", "u.Tags[0]"), ('"a" = 1', 'u.Meta["a"]'), (" u = ", "u")]
+    for pat, want in cases:
+        i = panel_cursor(n, "dapui_scopes", pat)
+        n.keys("Y", settle=0.8)
+        c.check(i and reg(n) == want, f"Y on `{pat.strip()}` copies {want}", (reg(n), cursor_row(n), v[-600:]))
+    panel_cursor(n, "dapui_scopes", "Locals:")
+    n.keys("Y", settle=0.5)
+    c.check("No expression to copy here" in n.messages(), "Y on the Locals: header says there is nothing to copy")
+    # Watches: header copies its expression, a child its evaluateName.
+    n.lua("require('dapui').elements.watches.add('u')")
+    n.wait("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='dapui_watches' then return true end end", 10, "Watches panel")
+    time.sleep(0.6)
+    panel_cursor(n, "dapui_watches", "u")
+    n.keys("Y", settle=0.5)
+    c.check(reg(n) == "u", "Y on a watch header copies its expression", reg(n))
+    n.keys("l", settle=0.8)
+    i = panel_cursor(n, "dapui_watches", "Name = ")
+    n.keys("Y", settle=0.8)
+    # Delve's evaluateName for a watch child wraps the watch: `(u).Name` stays valid for any expression.
+    c.check(i and reg(n) == "(u).Name", "Y on a watch child copies Delve's (u).Name", reg(n))
+
+    # zM in Variables: Locals stays open with u folded back; remembered after a step.
+    panel_cursor(n, "dapui_scopes", "Name = ")
+    n.keys("zM", settle=0.8)
+    v = scopes(n)
+    c.check("Locals:" in v and " u = " in v and "Name = " not in v and "[0] = " not in v, "zM folds every expanded variable, Locals stays open", v)
+    c.check(n.lua("return vim.fn.line('.')") == 1, "zM puts the cursor on the first row")
+    # zM in Call Stack: open a second goroutine, then fold all but the stopped one.
+    other = n.lua("""
+      for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.bo[b].filetype == 'dapui_stacks' then
+          vim.api.nvim_set_current_win(w)
+          for i, l in ipairs(vim.api.nvim_buf_get_lines(b, 0, -1, false)) do
+            if l:find('Goroutine', 1, true) and not l:find('●', 1, true) then vim.api.nvim_win_set_cursor(w, {i, 0}) return l end
+          end
+        end
+      end
+    """)
+    n.keys("l", settle=0.8)
+    before = open_rows(n, "dapui_stacks")
+    n.keys("zM", settle=0.8)
+    after = open_rows(n, "dapui_stacks")
+    c.check(other and len(before) >= 2 and len(after) == 1 and "●" in after[0], "zM in Call Stack folds all but the stopped goroutine", (before, after))
+    stk = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_stacks' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end return ''")
+    c.check("main.greet" in stk, "stopped goroutine's frames still shown", stk[:600])
+    # Remembered: step, Variables keeps u folded and Locals open.
+    n.lua("vim.api.nvim_set_current_win(vim.fn.win_getid(vim.fn.bufwinnr(vim.fn.bufnr('main.go'))))")
+    n.keys("<leader>do")
+    wait_stopped(n)
+    time.sleep(0.6)
+    v = scopes(n)
+    c.check(" u = " in v and "Name = " not in v and "Locals:" in v, "after a step Variables is still folded, Locals open", v)
+
+    # ]r pressed inside a panel jumps in the code window, not in the panel. Breakpoints left:
+    # main.go 25 and 38 (disabled); the target follows the code window's cursor.
+    code_line = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do local b=vim.api.nvim_win_get_buf(w) if vim.bo[b].buftype=='' and vim.api.nvim_buf_get_name(b):find('main.go$') then return vim.api.nvim_win_get_cursor(w)[1] end end")
+    want = 38 if 25 <= code_line < 38 else 25
+    panel_cursor(n, "dapui_scopes", "Locals:")
+    n.keys("]r", settle=0.5)
+    s = n.lua("return { vim.bo.buftype, vim.fn.fnamemodify(vim.api.nvim_buf_get_name(0), ':.'), vim.fn.line('.') }")
+    c.check(s[0] == "" and s[1] == "main.go" and s[2] == want, f"]r from Variables jumps in the code window (from line {code_line} to {want})", s)
+    c.check(any(w["ft"] == "dapui_scopes" for w in st(n)["wins"]), "Variables panel still shows Variables", fts(n))
+
+    # C. No breakpoints.
+    n.keys("<leader>dt")
+    wait_no_session(n, 20)
+    n.keys("<leader>dX", settle=0.5)
+    n.keys("]r", settle=0.5)
+    c.check("No breakpoints" in n.messages(), "]r with no breakpoints says so")
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+
+
 if __name__ == "__main__":
     rep = int(os.environ.get("REPEAT", "1"))
     only = sys.argv[1:] or None

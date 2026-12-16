@@ -74,6 +74,29 @@ function M.h()
   end
 end
 
+-- zM (Collapse All) in Variables and Call Stack, keeping the top level open
+-- (Myo's choice 2026-12-17): Variables keeps its scope headers (Locals,
+-- Globals) open and folds every expanded struct / slice / map; Call Stack
+-- folds every goroutine except the stopped one (marked ●). Like a collapse
+-- by hand, it is remembered across stops.
+-- Each open row is folded by its own "expand" action, bottom-up, so the rows
+-- above keep their line numbers whether dap-ui redraws now or later. The
+-- cursor goes to the first row: the row it was on may be folded away.
+-- Cost: only on zM, one pass over the rows.
+function M.collapse_all()
+  local buf = api.nvim_get_current_buf()
+  local stacks = vim.bo[buf].filetype == "dapui_stacks"
+  for lnum = api.nvim_buf_line_count(buf), 1, -1 do
+    local state, col = row(lnum)
+    local top = col == 0 and (not stacks or vim.fn.getline(lnum):find("●", 1, true))
+    if state == "open" and not top then
+      api.nvim_win_set_cursor(0, { lnum, 0 })
+      expand(buf)
+    end
+  end
+  api.nvim_win_set_cursor(0, { 1, 0 })
+end
+
 function M.setup()
   api.nvim_create_autocmd("FileType", {
     group = api.nvim_create_augroup("debugging_tree_keys", { clear = true }),
@@ -81,6 +104,10 @@ function M.setup()
     callback = function(args)
       vim.keymap.set("n", "l", M.l, { buffer = args.buf, nowait = true, desc = "Expand / Open" })
       vim.keymap.set("n", "h", M.h, { buffer = args.buf, nowait = true, desc = "Collapse / Parent" })
+      -- Rollback: delete this `if`.
+      if args.match == "dapui_scopes" or args.match == "dapui_stacks" then
+        vim.keymap.set("n", "zM", M.collapse_all, { buffer = args.buf, desc = "Collapse All" })
+      end
     end,
   })
 end

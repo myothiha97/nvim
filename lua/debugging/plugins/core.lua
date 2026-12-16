@@ -91,6 +91,10 @@ return {
       -- Breakpoint list as a picker (same UI as <leader>xd / xD): m = markers,
       -- lowercase = this file, uppercase = project.
       { "<leader>dm", function() require("debugging.list").open("file") end, desc = "Breakpoints (current file)" },
+      -- ]r / [r: walk every breakpoint of the project (Myo's keys 2026-12-17; ]b/[b are buffers,
+      -- ]B/[B bufferline, ]p/[p native paste). Rollback: delete these two lines.
+      { "]r", function() require("debugging.breakpoints").jump(1, vim.v.count1) end, desc = "Next Breakpoint" },
+      { "[r", function() require("debugging.breakpoints").jump(-1, vim.v.count1) end, desc = "Prev Breakpoint" },
       { "<leader>dM", function() require("debugging.list").open("project") end, desc = "Breakpoints (project)" },
       -- Swapped vs LazyVim (dc = continue, dC = run to cursor): Run to Cursor
       -- is used more while stepping, so it gets the unshifted key.

@@ -226,6 +226,50 @@ function M.inspect()
   end, "No value to show on this row")
 end
 
+-- Copy as Expression (VS Code): `Y` on a row of Variables or Watches copies an
+-- expression for it, e.g. `u.Tags[0]` or `u.Meta["a"]`, ready for Watch /
+-- Evaluate / code. It is the adapter's `evaluateName` (Delve, debugpy and
+-- js-debug send one), found with the same lookup as `y` / K. Without one, the
+-- row path is joined (`[i]` rows attach directly, others with a dot), which
+-- can be wrong for map keys. A watch header copies its own expression.
+local function joined(path)
+  local expr
+  if path.root == "watch" then
+    local watch = require("dapui").elements.watches.get()[path.index]
+    expr = watch and watch.expression
+  end
+  for _, name in ipairs(path.names) do
+    if not expr then
+      expr = name
+    elseif name:sub(1, 1) == "[" then
+      expr = expr .. name
+    else
+      expr = expr .. "." .. name
+    end
+  end
+  return expr
+end
+
+function M.copy_expression()
+  local session = package.loaded["dap"] and require("dap").session()
+  local path = session and row_path(api.nvim_get_current_buf(), vim.fn.line(".") - 1)
+  if path and path.root == "watch" and #path.names == 0 then
+    -- The header itself: no lookup, so it also works for a watch that errors.
+    local expr = joined(path)
+    if expr then
+      put(expr, expr)
+      return
+    end
+  end
+  resolve("Copy as Expression", function(_, _, variable)
+    local expr = variable.evaluateName
+    if type(expr) ~= "string" or expr == "" then
+      expr = path and joined(path) or variable.name
+    end
+    put(expr, expr)
+  end, "No expression to copy here")
+end
+
 function M.copy_stack()
   local session = package.loaded["dap"] and require("dap").session()
   local thread = session and session.stopped_thread_id
@@ -250,7 +294,7 @@ function M.copy_stack()
   end)()
 end
 
--- `y` in the Variables, Watches and Call Stack panels, `K` in Variables and Watches. Normal-mode only: to
+-- `y` in the Variables, Watches and Call Stack panels, `K` and `Y` in Variables and Watches. Normal-mode only: to
 -- copy panel text itself, select it (v / V) and press y as usual.
 function M.setup()
   api.nvim_create_autocmd("FileType", {
@@ -262,6 +306,8 @@ function M.setup()
       else
         vim.keymap.set("n", "y", M.copy, { buffer = args.buf, desc = "Copy Value" })
         vim.keymap.set("n", "K", M.inspect, { buffer = args.buf, desc = "Show full value" })
+        -- Replaces native Y (y$) in these two panels; v / V then y still copies text. Rollback: delete.
+        vim.keymap.set("n", "Y", M.copy_expression, { buffer = args.buf, desc = "Copy as Expression" })
       end
     end,
   })

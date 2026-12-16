@@ -435,6 +435,80 @@ function M.list(bufnr)
   return items
 end
 
+-- A normal file window to jump in: the current one, else the previous one,
+-- else the first in the tab. Pressed in a debug panel, ]r / [r must not open
+-- the file inside the panel.
+local function file_win()
+  local function usable(win)
+    return win ~= 0
+      and vim.api.nvim_win_is_valid(win)
+      and vim.api.nvim_win_get_config(win).relative == ""
+      and vim.bo[vim.api.nvim_win_get_buf(win)].buftype == ""
+  end
+  local cur = vim.api.nvim_get_current_win()
+  if usable(cur) then
+    return cur
+  end
+  local prev = vim.fn.win_getid(vim.fn.winnr("#"))
+  if usable(prev) then
+    return prev
+  end
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if usable(win) then
+      return win
+    end
+  end
+  return cur
+end
+
+-- ]r / [r: next / previous breakpoint across the project, the order of the
+-- <leader>dm list (M.list: by file, then line; files that aren't open and
+-- disabled breakpoints included). Wraps around at either end; a count skips.
+-- The jump goes into the jumplist, so <C-o> comes back.
+-- Cost: only on the key; M.list reads the saved breakpoints' lines of files
+-- that aren't open.
+function M.jump(dir, count)
+  local items = M.list()
+  if #items == 0 then
+    vim.notify("No breakpoints", vim.log.levels.INFO)
+    return
+  end
+  local win = file_win()
+  local file = vim.api.nvim_buf_get_name(vim.api.nvim_win_get_buf(win))
+  local line = vim.api.nvim_win_get_cursor(win)[1]
+  local target
+  for _ = 1, math.max(count or 1, 1) do
+    target = nil
+    if dir > 0 then
+      for _, it in ipairs(items) do
+        if it.file > file or (it.file == file and it.pos[1] > line) then
+          target = it
+          break
+        end
+      end
+      target = target or items[1]
+    else
+      for i = #items, 1, -1 do
+        local it = items[i]
+        if it.file < file or (it.file == file and it.pos[1] < line) then
+          target = it
+          break
+        end
+      end
+      target = target or items[#items]
+    end
+    file, line = target.file, target.pos[1]
+  end
+  vim.api.nvim_set_current_win(win)
+  vim.cmd("normal! m'")
+  if file ~= vim.api.nvim_buf_get_name(0) then
+    vim.cmd.edit(vim.fn.fnameescape(file))
+  end
+  -- A saved line can be past the end of a file changed outside Neovim.
+  vim.api.nvim_win_set_cursor(0, { math.min(line, vim.api.nvim_buf_line_count(0)), 0 })
+  vim.cmd("normal! ^zv")
+end
+
 -- Clear every breakpoint in the current file, in the store and in any
 -- running session.
 function M.clear_buffer()
