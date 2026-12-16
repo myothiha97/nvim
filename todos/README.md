@@ -140,6 +140,7 @@ Live colour values and the reasoning behind them are **not** here. See
 | [`ts-indent-whole-file-pass.md`](languages/ts-indent-whole-file-pass.md) | `o`/`<CR>` 150–170 ms in an 11.5k-line TSX file: treesitter indent walks the whole file after every edit | open |
 | [`format-on-save-foreign-style.md`](languages/format-on-save-foreign-style.md) | `:w` on an untouched file rewrites lines when the project uses gofmt/black (gofumpt/ruff here) | open |
 | [`known-issues-e2e-2026-12-03.md`](languages/known-issues-e2e-2026-12-03.md) | the 5 issues the 2026-12-03 E2E run left as is on purpose (Node 18, unsaved TSX imports, first `<leader>dd`, `<C-o>` register, first TSX open) | open |
+| [`ts-launch-needs-tsx.md`](languages/ts-launch-needs-tsx.md) | "Launch file" on a `.ts` file starts no session: LazyVim runs it through `tsx` or `ts-node`, and neither is installed (nvm, Homebrew, Volta) | open |
 | [`go-info-command.md`](languages/go-info-command.md) | `:GoInfo` split with go env, project packages and deps, like the VS Code Go sidebar; draft included | open |
 
 ## ai
