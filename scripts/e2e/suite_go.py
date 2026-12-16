@@ -99,17 +99,17 @@ def _(c):
         time.sleep(0.1)
     c.check("Stopped at line 38" in stl, "statusline shows stopped line", stl)
     vars_txt = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
-    c.check("total" in vars_txt and "i" in vars_txt and "u = {main.User}" in vars_txt, "Variables shows locals incl. struct", vars_txt)
+    c.check("total" in vars_txt and "i" in vars_txt and "u = main.User {" in vars_txt, "Variables shows locals incl. struct", vars_txt)
     layout_before = [(w["ft"], w["w"], w["h"]) for w in st(n)["wins"] if not w["float"]]
     # continue -> same bp next iteration
-    n.keys("<leader>dc")
+    n.keys("<leader>dC")
     wait_stopped(n, line=38)
     vars_txt = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
-    c.check(re.search(r"\bi = \{int\} 1\b", vars_txt), "Variables updated after continue (i = 1)", vars_txt)
+    c.check(re.search(r"\bi = 1\b", vars_txt), "Variables updated after continue (i = 1)", vars_txt)
     layout_after = [(w["ft"], w["w"], w["h"]) for w in st(n)["wins"] if not w["float"]]
     c.check(layout_before == layout_after, "layout did not move between stops", (layout_before, layout_after))
     # remove bp and run to end
-    n.keys("<BP><leader>dc")
+    n.keys("<BP><leader>dC")
     n.wait("return package.loaded['dap'] and require('dap').session() == nil", 30, "program exit")
     time.sleep(0.6)
     b = bar(n) or ""
@@ -159,7 +159,7 @@ def _(c):
     s = wait_stopped(n)
     c.check(s["stopped"], "session survives rapid step-over spam", s)
     # run to cursor
-    n.keys(":41<CR><leader>dC")
+    n.keys(":41<CR><leader>dc")
     s = wait_stopped(n, line=41)
     c.check(s["frame"]["line"] == 41, "run to cursor stops on line 41", s["frame"])
     time.sleep(0.5)
@@ -208,17 +208,17 @@ def _(c):
     n.keys("<leader>dl")
     s = wait_stopped(n, line=38)
     c.check(s["stopped"], "<leader>dl (Run Last) reruns and stops at bp", s)
-    n.keys("<leader>dc")
+    n.keys("<leader>dC")
     wait_stopped(n, line=38)
-    n.keys("<leader>dc")
+    n.keys("<leader>dC")
     wait_stopped(n, line=38)
-    c.check(re.search(r"\bi = \{int\} 2\b", scopes(n)), "advanced to i = 2 before restart", scopes(n))
+    c.check(re.search(r"\bi = 2\b", scopes(n)), "advanced to i = 2 before restart", scopes(n))
     n.keys("<leader>dR")
     n.wait("local s=require('dap').session(); return s and s.stopped_thread_id ~= nil and s.current_frame ~= nil and s.current_frame.line == 38", 30)
     time.sleep(1.0)
     s = st(n)
     c.check(s["nsessions"] == 1, "<leader>dR restart -> exactly one session", s["nsessions"])
-    c.check(re.search(r"\bi = \{int\} 0\b", scopes(n)), "restart really restarted the program (i = 0)", scopes(n))
+    c.check(re.search(r"\bi = 0\b", scopes(n)), "restart really restarted the program (i = 0)", scopes(n))
     n.keys("<leader>dt")
     wait_no_session(n)
 
@@ -248,8 +248,8 @@ def _(c):
     pick_config(n)
     s = wait_stopped(n, line=38)
     vars_txt = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
-    c.check(re.search(r"\bi = \{int\} 3\b", vars_txt), "conditional bp stops only when i == 3", vars_txt)
-    n.keys("<leader>dc")
+    c.check(re.search(r"\bi = 3\b", vars_txt), "conditional bp stops only when i == 3", vars_txt)
+    n.keys("<leader>dC")
     n.wait("return package.loaded['dap'] and require('dap').session() == nil", 30, "exit")
     time.sleep(0.5)
     out = repl_text(n)
@@ -268,7 +268,7 @@ def _(c):
     n.keys("<leader>dl")
     wait_stopped(n, line=38)
     vars_txt = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
-    c.check(re.search(r"\bi = \{int\} 1\b", vars_txt), "hit count 2 stops on second hit (i = 1)", vars_txt)
+    c.check(re.search(r"\bi = 1\b", vars_txt), "hit count 2 stops on second hit (i = 1)", vars_txt)
     n.keys("<leader>dt")
     wait_no_session(n)
     # disable line bp -> not hit
@@ -389,8 +389,8 @@ def _(c):
     v = scopes(n)
     rows = [l for l in v.splitlines() if l.strip() and not l.strip().endswith(":")]
     c.check(rows and all(" = " in l for l in rows), "every Variables line is a `name = ...` row (no wrapped value lines)", v)
-    c.check("u = {main.User}" in v and "main.User = main.User" not in v, "row reads `u = {main.User}`, type not repeated", v)
-    c.check('msg = {string} "hi Myo (29)"' in v, 'scalar row `msg = {string} "hi Myo (29)"`', v)
+    c.check("u = main.User {" in v and "main.User = main.User" not in v, "row reads `u = main.User {…`, type once, then a preview", v)
+    c.check('msg = "hi Myo (29)"' in v, 'scalar row `msg = "hi Myo (29)"` (no type, as Delve and VS Code show it)', v)
     width = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='dapui_scopes' then local i=vim.fn.getwininfo(w)[1] return i.width - i.textoff end end")
     wide = [l for l in v.splitlines() if n.lua("return vim.fn.strdisplaywidth(...)", l) > width]
     c.check(width and not wide, f"no row wider than the panel text area ({width} cells)", wide)
@@ -416,8 +416,8 @@ def _(c):
     n.keys("<CR>")
     time.sleep(0.8)
     v = scopes(n)
-    c.check(re.search(r"Tags = \{\[\]string\} len:2, cap:2$", v, re.M), "slice row: len/cap (elements dropped: they don't fit 46 columns)", v)
-    c.check("Inner = {*main.Inner}" in v, "pointer row `Inner = {*main.Inner}`", v)
+    c.check(re.search(r"Tags = \[\]string len:2, cap:2 \[", v, re.M), "slice row: type, len/cap, then the elements (cut with … when long)", v)
+    c.check("Inner = *main.Inner {" in v, "pointer row `Inner = *main.Inner {…`", v)
     panel_cursor(n, "dapui_scopes", "Inner = ")
     n.keys("<CR>")
     time.sleep(0.8)
@@ -425,8 +425,8 @@ def _(c):
     lines = v.splitlines()
     i = next((k for k, l in enumerate(lines) if "Inner = " in l), None)
     nxt = lines[i + 1] if i is not None and i + 1 < len(lines) else ""
-    c.check("Note = {string}" in nxt, "pointer opens straight on its field (Note right under Inner)", v)
-    c.check("= {main.Inner}" not in v, "no unnamed `= {main.Inner}` level", v)
+    c.check("Note = " in nxt, "pointer opens straight on its field (Note right under Inner)", v)
+    c.check(not re.search(r"^\s*\S? ? = main\.Inner", v, re.M), "no unnamed ` = main.Inner` level", v)
     c.check("…" in nxt and "debug sidebar" not in nxt, "long string is cut to one line with …", nxt)
     c.shot("rows")
     # y copies the whole value through the skipped pointer level
@@ -453,7 +453,362 @@ def _(c):
     n.keys("<Esc>")
     time.sleep(0.6)
     w_txt = panel_text(n, "dapui_watches")
-    c.check(re.search(r"u\.Tags = \{\[\]string\} len:2, cap:2$", w_txt, re.M), "watch row uses the same format", w_txt)
+    c.check(re.search(r"u\.Tags = \[\]string len:2, cap:2\b", w_txt, re.M), "watch row uses the same format", w_txt)
+    n.keys("<leader>dt")
+    wait_no_session(n)
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors", "\n".join(bad))
+
+
+def cursor_row(n):
+    return n.lua("return vim.api.nvim_get_current_line()") or ""
+
+
+@test("go/panel-tree-keys")
+def _(c):
+    """h/l in the tree panels (debugging/tree_keys.lua): l expands / opens, h collapses / goes to the parent."""
+    n = go(c)
+    n.keys(":25<CR><BP>")
+    pick_config(n)
+    wait_stopped(n, line=25)
+    time.sleep(0.8)
+    # Variables: l expands a collapsed row, l again on the open row changes nothing
+    panel_cursor(n, "dapui_scopes", " u = ")
+    n.keys("l")
+    time.sleep(0.8)
+    v = scopes(n)
+    c.check("Inner = *main.Inner {" in v, "l on collapsed `u` expands it", v)
+    n.keys("l")
+    time.sleep(0.6)
+    c.check("Inner = " in v and scopes(n) == v, "l on an expanded row changes nothing", scopes(n))
+    # h on a leaf child jumps to its parent row
+    i = panel_cursor(n, "dapui_scopes", "Name = ")
+    n.keys("h")
+    time.sleep(0.3)
+    c.check(i and " u = " in cursor_row(n), "h on child `Name` jumps to parent `u`", cursor_row(n))
+    # nested: l on Inner, h on Note goes to Inner (not u), l on the cut Note opens the float
+    panel_cursor(n, "dapui_scopes", "Inner = ")
+    n.keys("l")
+    time.sleep(0.8)
+    i = panel_cursor(n, "dapui_scopes", "Note = ")
+    n.keys("h")
+    time.sleep(0.3)
+    c.check(i and "Inner = " in cursor_row(n), "h on nested `Note` jumps to `Inner`, its direct parent", cursor_row(n))
+    panel_cursor(n, "dapui_scopes", "Note = ")
+    n.keys("l")
+    time.sleep(1)
+    fl = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.api.nvim_win_get_config(w).relative ~= '' then local t=table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w),0,-1,false),' ') if t:find('sidebar') then return t end end end return ''")
+    c.check("46-column debug sidebar" in fl, "l on a cut leaf value shows it whole (same as <CR>)", fl)
+    n.keys("<Esc>")
+    time.sleep(0.4)
+    # h on an open row collapses it; h on a top-level variable goes to the scope header
+    panel_cursor(n, "dapui_scopes", " u = ")
+    before = scopes(n)
+    n.keys("h")
+    time.sleep(0.8)
+    v = scopes(n)
+    c.check("Name = " in before and "Name = " not in v and " u = " in v, "h on expanded `u` collapses it", v)
+    n.keys("h")
+    time.sleep(0.3)
+    c.check(cursor_row(n).rstrip().endswith("Locals:"), "h on top-level `u` jumps to the `Locals:` header", cursor_row(n))
+    n.keys("h")
+    time.sleep(0.8)
+    folded = " u = " not in scopes(n)
+    c.check(folded, "h on the open scope header folds the scope", scopes(n))
+    n.keys("l")
+    time.sleep(0.8)
+    c.check(folded and " u = " in scopes(n), "l on the folded scope header opens it again", scopes(n))
+    # Call Stack: h on a frame goes to its goroutine, h there folds, l unfolds, l on a frame opens it
+    panel_cursor(n, "dapui_stacks", "main.main")
+    n.keys("h")
+    time.sleep(0.3)
+    c.check("Goroutine" in cursor_row(n), "h on a frame jumps to its goroutine row", cursor_row(n))
+    n.keys("h")
+    time.sleep(0.8)
+    folded = "main.main" not in panel_text(n, "dapui_stacks")
+    c.check(folded, "h on the open goroutine folds it", panel_text(n, "dapui_stacks"))
+    n.keys("l")
+    time.sleep(0.8)
+    c.check(folded and "main.main" in panel_text(n, "dapui_stacks"), "l on the folded goroutine unfolds it", panel_text(n, "dapui_stacks"))
+    panel_cursor(n, "dapui_stacks", "main.main")
+    n.keys("l")
+    time.sleep(0.8)
+    c.check(n.lua("local f = require('dap').session().current_frame return f and f.name") == "main.main",
+            "l on frame `main.main` opens it (current frame)", n.lua("return require('dap').session().current_frame.name"))
+    c.shot("stacks")
+    # K on a frame row: float with the full name and file:line; moving the cursor closes it
+    floats = lambda: n.lua("local t = {} for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.api.nvim_win_get_config(w).relative ~= '' then t[#t+1] = table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w),0,-1,false),' ') end end return table.concat(t, ' | ')") or ""
+    # Real motions (gg, j): an API cursor move fires no CursorMoved, so the float would not close.
+    panel_cursor(n, "dapui_stacks", "Goroutine")
+    n.keys("gg")
+    n.keys("K")
+    time.sleep(0.5)
+    f = floats()
+    c.check("Goroutine 1" in f and "PAUSED" in f, "K on a goroutine row shows its full name and status", f)
+    n.keys("j")
+    time.sleep(0.4)
+    c.check("PAUSED" not in floats(), "the K float closes when the cursor moves", floats())
+    n.keys("K")
+    time.sleep(0.5)
+    f = floats()
+    c.check(cursor_row(n).startswith("    main.greet") and "main.greet" in f and "main.go:25" in f,
+            "K on a frame shows its full name and main.go:25", (cursor_row(n), f))
+    c.shot("stack_k")
+    n.keys("j")
+    time.sleep(0.4)
+    c.check("main.go:25" not in floats(), "the frame's K float closes when the cursor moves", floats())
+    # mouse resting on a frame row shows the same float; another row replaces it; leaving closes it
+    def row_pos(pat):
+        return n.lua("""
+          local pat = ...
+          for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+            local b = vim.api.nvim_win_get_buf(w)
+            if vim.bo[b].filetype == 'dapui_stacks' then
+              for i, l in ipairs(vim.api.nvim_buf_get_lines(b, 0, -1, false)) do
+                if l:find(pat, 1, true) then local p = vim.fn.screenpos(w, i, 8) return { p.row, p.col } end
+              end
+            end
+          end""", pat)
+    p = row_pos("    main.main")
+    n.mouse(p[0], p[1], "move")
+    time.sleep(1.6)
+    f = floats()
+    c.check("main.main" in f and "main.go:40" in f, "mouse resting on frame `main.main` shows main.go:40", f)
+    c.shot("stack_hover")
+    p = row_pos("    main.greet")
+    n.mouse(p[0], p[1], "move")
+    time.sleep(0.3)
+    c.check("main.go:40" not in floats(), "moving the mouse to another row closes the float", floats())
+    time.sleep(1.5)
+    c.check("main.go:25" in floats(), "resting on `main.greet` shows its float", floats())
+    n.mouse(p[0], p[1], action="double")
+    time.sleep(0.8)
+    c.check(n.lua("local f = require('dap').session().current_frame return f and f.name") == "main.greet",
+            "double-click on a frame still opens it while its float is shown", n.lua("return require('dap').session().current_frame.name"))
+    p = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then local p=vim.fn.screenpos(w, 22, 1); return {p.row,p.col} end end")
+    n.mouse(p[0], p[1], "move")
+    time.sleep(0.4)
+    c.check("main.go:25" not in floats(), "moving the mouse out of Call Stack closes the float", floats())
+    # Evaluate float: l / h there too
+    n.lua("""
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      local b = vim.api.nvim_win_get_buf(w)
+      if vim.bo[b].filetype == 'go' and vim.api.nvim_win_get_config(w).relative == '' then
+        vim.api.nvim_set_current_win(w)
+        local l = vim.api.nvim_buf_get_lines(b, 22, 23, false)[1]
+        vim.api.nvim_win_set_cursor(w, {23, (l:find('(u', 1, true))})
+      end
+    end""")
+    n.keys("<leader>de")
+    time.sleep(1.2)
+    n.lua("for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == 'dapui_hover' then vim.api.nvim_set_current_win(w) end end")
+    n.keys("l")
+    time.sleep(1)
+    fl = panel_text(n, "dapui_hover")
+    c.check('Name = "Myo"' in fl, "l in the Evaluate float expands `u`", fl)
+    i = n.lua("for i, l in ipairs(vim.api.nvim_buf_get_lines(0, 0, -1, false)) do if l:find('Age = ', 1, true) then vim.api.nvim_win_set_cursor(0, {i, 0}) return i end end")
+    n.keys("h")
+    time.sleep(0.3)
+    c.check(i and " u = " in " " + cursor_row(n), "h in the Evaluate float jumps to the parent row", cursor_row(n))
+    n.keys("<Esc>")
+    time.sleep(0.3)
+    # Watches: l expands a watch, h on its child goes back to it, h folds it
+    n.keys("<leader>dW")
+    time.sleep(0.6)
+    n.keys("i")
+    n.keys("u<CR>")
+    time.sleep(1)
+    n.keys("<Esc>")
+    time.sleep(0.6)
+    panel_cursor(n, "dapui_watches", "u = ")
+    n.keys("l")
+    time.sleep(0.8)
+    w = panel_text(n, "dapui_watches")
+    c.check("Name = " in w, "l on a watch expands it", w)
+    i = panel_cursor(n, "dapui_watches", "Age = ")
+    n.keys("h")
+    time.sleep(0.3)
+    c.check(i and cursor_row(n).lstrip()[1:].startswith(" u = "), "h on a watch child jumps to the watch row", cursor_row(n))
+    n.keys("h")
+    time.sleep(0.8)
+    c.check("Name = " in w and "Name = " not in panel_text(n, "dapui_watches"), "h on the open watch folds it", panel_text(n, "dapui_watches"))
+    # hints name the keys
+    bars = n.lua("local o = {} for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do local ft = vim.bo[vim.api.nvim_win_get_buf(w)].filetype if ft:match('^dapui_') then o[ft] = vim.wo[w].winbar end end return o")
+    c.check(all("h/l" in (bars.get(ft) or "") for ft in ("dapui_scopes", "dapui_stacks", "dapui_watches")),
+            "Variables, Call Stack and Watches hints show h/l", bars)
+    c.shot("watches")
+    n.keys("<leader>dt")
+    wait_no_session(n)
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors", "\n".join(bad))
+
+
+def too_wide(n, ft):
+    """Rows of panel `ft` wider than its window's text area (they would wrap)."""
+    return n.lua("""
+      local ft = ...
+      for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+        local b = vim.api.nvim_win_get_buf(w)
+        if vim.bo[b].filetype == ft and vim.api.nvim_win_get_config(w).relative == '' then
+          local i = vim.fn.getwininfo(w)[1]
+          local out = {}
+          for _, l in ipairs(vim.api.nvim_buf_get_lines(b, 0, -1, false)) do
+            if vim.fn.strdisplaywidth(l) > i.width - i.textoff then out[#out + 1] = l end
+          end
+          return { width = i.width - i.textoff, wide = out }
+        end
+      end
+      return { width = -1, wide = {} }""", ft)
+
+
+def watch_exprs(n):
+    return n.lua("local o = {} for _, w in ipairs(require('dapui').elements.watches.get()) do o[#o + 1] = w.expression end return o")
+
+
+@test("go/panel-edit-and-width")
+def _(c):
+    """`e` in Watches / Variables keeps the rows mapped; rows re-fit when a panel changes width."""
+    n = go(c)
+    n.keys(":25<CR><BP>")
+    pick_config(n)
+    wait_stopped(n, line=25)
+    time.sleep(0.8)
+    # two watches: the sidebar swaps to its 3-panel variant; Call Stack rows must fit it
+    n.keys("<leader>dW")
+    time.sleep(0.6)
+    n.keys("i")
+    n.keys("u<CR>")
+    time.sleep(0.8)
+    n.keys("<Esc>")
+    time.sleep(0.8)
+    n.keys("<leader>dW")
+    time.sleep(0.6)
+    n.keys("i")
+    n.keys("msg<CR>")
+    time.sleep(0.8)
+    n.keys("<Esc>")
+    time.sleep(1)
+    tw = too_wide(n, "dapui_stacks")
+    c.check(tw["width"] > 0 and not tw["wide"], "3-panel sidebar: no Call Stack row wider than the panel", tw)
+    c.shot("three_panels")
+    # e then <Esc>: nothing changes, d / e still act on the row under the cursor
+    before = panel_text(n, "dapui_watches")
+    panel_cursor(n, "dapui_watches", "u = ")
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<Esc>")
+    time.sleep(0.4)
+    n.keys("<Esc>")
+    time.sleep(0.8)
+    c.check(panel_text(n, "dapui_watches") == before, "e then <Esc> leaves the Watches rows unchanged",
+            (before, panel_text(n, "dapui_watches")))
+    i = panel_cursor(n, "dapui_watches", "msg = ")
+    n.keys("d")
+    time.sleep(0.8)
+    c.check(i and watch_exprs(n) == ["u"], "after a cancelled e, d removes the watch under the cursor", watch_exprs(n))
+    # e then a new expression: the watch changes, its row stays usable
+    panel_cursor(n, "dapui_watches", "u = ")
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<BS>u.Age<CR>")
+    time.sleep(1)
+    w = panel_text(n, "dapui_watches")
+    c.check(watch_exprs(n) == ["u.Age"] and "u.Age = 29" in w, "e edits the watch to `u.Age = 29`", (watch_exprs(n), w))
+    c.check(not w.startswith("u") and "> u.Age" not in w, "no leftover edit text in the panel", w)
+    # Variables: e sets a value; a cancelled e leaves the rows mapped
+    panel_cursor(n, "dapui_scopes", " u = ")
+    n.keys("l")
+    time.sleep(0.8)
+    before = scopes(n)
+    panel_cursor(n, "dapui_scopes", "Age = ")
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<Esc>")
+    time.sleep(0.4)
+    n.keys("<Esc>")
+    time.sleep(0.8)
+    c.check(scopes(n) == before, "Variables: e then <Esc> leaves the rows unchanged", (before, scopes(n)))
+    panel_cursor(n, "dapui_scopes", "Inner = ")
+    n.keys("l")
+    time.sleep(0.8)
+    c.check("Note = " in scopes(n), "Variables: after a cancelled e, l still expands the row under the cursor", scopes(n))
+    panel_cursor(n, "dapui_scopes", "Age = ")
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<BS><BS>30<CR>")
+    time.sleep(1.2)
+    v = scopes(n)
+    c.check(re.search(r"^\s+Age = 30$", v, re.M) and "Age: 30" in v, "Variables: the panel shows Age = 30 (row and u's preview)", v)
+    c.check("Note = " in v, "Variables: expanded rows stay expanded after the edit", v)
+    c.check("u.Age = 30" in panel_text(n, "dapui_watches"), "Watches: the `u.Age` watch shows 30 too", panel_text(n, "dapui_watches"))
+    # and Delve really holds it (fresh read through the adapter)
+    n.lua("""
+      local s = require('dap').session(); _G.__age = nil
+      s:request('scopes', { frameId = s.current_frame.id }, function(_, res)
+        s:request('variables', { variablesReference = res.scopes[1].variablesReference }, function(_, r)
+          for _, v in ipairs(r.variables) do
+            if v.name == 'u' then
+              s:request('variables', { variablesReference = v.variablesReference }, function(_, r2)
+                for _, f in ipairs(r2.variables) do if f.name == 'Age' then _G.__age = f.value end end
+              end)
+            end
+          end
+        end)
+      end)""")
+    time.sleep(1)
+    c.check(n.lua("return _G.__age") == "30", "Variables: e sets u.Age to 30 (read back from Delve)", n.lua("return _G.__age"))
+    # Evaluate float: e asks for a new expression; a cancelled e leaves no stale line behind
+    def eval_u():
+        n.lua("""
+        -- valid check: entering the code window makes dap-ui close an open float
+        for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+          local b = vim.api.nvim_win_is_valid(w) and vim.api.nvim_win_get_buf(w)
+          if b and vim.bo[b].filetype == 'go' and vim.api.nvim_win_get_config(w).relative == '' then
+            vim.api.nvim_set_current_win(w)
+            local l = vim.api.nvim_buf_get_lines(b, 22, 23, false)[1]
+            vim.api.nvim_win_set_cursor(w, {23, (l:find('(u', 1, true))})
+            break
+          end
+        end""")
+        n.keys("<leader>de")
+        time.sleep(1.2)
+    eval_u()
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<BS>u.Name<CR>")
+    time.sleep(1.2)
+    fl = panel_text(n, "dapui_hover")
+    c.check('u.Name = "Myo"' in fl and n.lua("return vim.bo.filetype") == "dapui_hover",
+            "Evaluate float: e changes the expression to u.Name and reopens the float", (fl, n.lua("return vim.bo.filetype")))
+    n.keys("<Esc>")
+    time.sleep(0.5)
+    eval_u()
+    n.keys("e")
+    time.sleep(0.8)
+    n.keys("<Esc>")
+    time.sleep(0.4)
+    n.keys("<Esc>")
+    time.sleep(0.6)
+    eval_u()
+    first = (panel_text(n, "dapui_hover").splitlines() or [""])[0]
+    n.keys("l")
+    time.sleep(1)
+    fl = panel_text(n, "dapui_hover")
+    c.check(" u = main.User" in " " + first and 'Name = "Myo"' in fl,
+            "Evaluate float: after a cancelled e, it reopens clean and l expands `u`", (first, fl))
+    n.keys("<Esc>")
+    time.sleep(0.5)
+    # manual resize: rows re-fit the new width (narrower, then wider again)
+    panel_cursor(n, "dapui_stacks", "Goroutine")
+    n.keys(":vertical resize 36<CR>")
+    time.sleep(1)
+    tw, ts = too_wide(n, "dapui_stacks"), too_wide(n, "dapui_scopes")
+    c.check(tw["width"] > 0 and not tw["wide"] and not ts["wide"], "narrowed sidebar: Call Stack and Variables rows re-fit", (tw, ts))
+    c.shot("narrow")
+    n.keys(":vertical resize 60<CR>")
+    time.sleep(1)
+    longest = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_scopes' then local m=0 for _,l in ipairs(vim.api.nvim_buf_get_lines(b,0,-1,false)) do m=math.max(m, vim.fn.strdisplaywidth(l)) end return m end end")
+    c.check(longest and longest > 40, "widened sidebar: Variables rows use the extra room", longest)
     n.keys("<leader>dt")
     wait_no_session(n)
     bad, _ = errors_in_messages(n)
@@ -471,14 +826,14 @@ def _(c):
     c.check("Locals" in v and "Globals" not in v, "empty `Globals (package main):` scope hidden by default", v)
     stacks = panel_text(n, "dapui_stacks")
     first = next((l.strip() for l in stacks.splitlines() if "Goroutine" in l), "")
-    c.check(re.search(r"Goroutine 1  main\.main$", first), "goroutine row reads `Goroutine 1  main.main`", stacks)
+    c.check(re.search(r"^\S* ?● Goroutine +1  main\.main +(PAUSED ON )?BREAKPOINT$", first), "stopped goroutine row reads `● Goroutine 1  main.main  … BREAKPOINT`", stacks)
     c.check("[Go " not in stacks and "(Thread" not in stacks, "no `[Go N]` / `(Thread N)` in Call Stack", stacks)
     # channel: Go's runtime bookkeeping hidden, the useful fields kept
     panel_cursor(n, "dapui_scopes", "out = ")
     n.keys("<CR>")
     time.sleep(0.8)
     v = scopes(n)
-    c.check("out = {chan int} len:3, cap:3" in v, "channel row `out = {chan int} len:3, cap:3`", v)
+    c.check("out = chan int len:3, cap:3" in v, "channel row `out = chan int len:3, cap:3`", v)
     kept = all(re.search(r"\b%s = " % f, v) for f in ("qcount", "dataqsiz", "closed", "buf", "recvq", "sendq"))
     c.check(kept, "expanded channel keeps qcount, dataqsiz, closed, buf, recvq, sendq", v)
     c.check(not re.search(r"\b(elemtype|elemsize|sendx|recvx|lock|timer|bubble) = ", v), "channel runtime fields hidden by default", v)
@@ -506,13 +861,13 @@ def _(c):
     n.keys("<leader>de")
     time.sleep(1.2)
     fl = panel_text(n, "dapui_hover")
-    c.check("u = {main.User}" in fl and "main.User = main.User" not in fl, "Evaluate float reads `u = {main.User} …`, type once", fl)
+    c.check("u = main.User {" in fl and "main.User = main.User" not in fl, "Evaluate float reads `u = main.User {…`, type once", fl)
     c.shot("evaluate")
     n.lua("for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == 'dapui_hover' then vim.api.nvim_set_current_win(w) end end")
     n.keys("<CR>")
     time.sleep(1)
     fl = panel_text(n, "dapui_hover")
-    c.check('Name = {string} "Myo"' in fl, "Evaluate float expands into the same rows", fl)
+    c.check('Name = "Myo"' in fl, "Evaluate float expands into the same rows", fl)
     n.keys("<Esc>")
     n.keys("<leader>dt")
     wait_no_session(n)
@@ -565,9 +920,13 @@ def raw_vars(n, expand=()):
     return n.lua("return _G.E2E_RAW")
 
 
-def _type_label(t):
-    m = re.match(r"^([\w./]+)\((\*?[\w./\[\]{}]+)\)$", t)
-    return f"{m.group(1)} | {m.group(2)}" if m else t
+def _concrete(t):
+    m = re.match(r"^[\w./]+\((\*?[\w./\[\]{}]+)\)$", t)
+    return m.group(1) if m else None
+
+
+def _has_type(t, raw):
+    return bool(t) and raw.startswith(t) and raw[len(t):len(t) + 1] in (" ", "(")
 
 
 def _is_detail(parent_type, v):
@@ -580,19 +939,22 @@ def row_problems(line, v):
     key = f" {v['name']} = "
     rest = line.split(key, 1)[1]
     t, raw = v["type"], v["value"]
-    if t:
-        full = _type_label(t)
-        conc = full.split(" | ")[-1]
-        for cand in (full, conc):
-            if rest.startswith("{" + cand + "} ") or rest == "{" + cand + "}":
-                rest = rest[len(cand) + 3:]
+    # The type is shown only when the adapter's value starts with it (values.has_type), as
+    # `type ` (or its concrete type, or a cut `typ… `) before the value.
+    if _has_type(t, raw):
+        cands = [t] + ([_concrete(t)] if _concrete(t) else [])
+        for cand in cands:
+            if rest.startswith(cand + " ") or rest == cand:
+                rest = rest[len(cand) + 1:]
                 break
         else:
-            i = rest.find("…} ")
-            if i > 0 and (full.startswith(rest[1:i]) or conc.startswith(rest[1:i])):
-                rest = rest[i + 3:]
+            i = rest.find("… ")
+            if i > 0 and any(cand.startswith(rest[:i]) for cand in cands):
+                rest = rest[i + 2:]
             else:
                 return [f"{v['name']}: type label {rest[:40]!r} is not {t!r}"]
+    elif t and (rest.startswith(t + " ") and not raw.startswith(t)):
+        return [f"{v['name']}: type {t!r} shown but the adapter's value {raw!r} doesn't carry it"]
     val = rest.strip()
     norm = re.sub(r"\s+", " ", raw).replace(", ]", "]")
     if val in ("{…}", "[…]"):
@@ -663,9 +1025,9 @@ def _(c):
     time.sleep(0.8)
     # --- ground truth at bp1: what the program must hold
     v = scopes(n)
-    c.check("ch = {chan int} len:0, cap:5" in v, "drained buffered channel: `ch = {chan int} len:0, cap:5`", v)
-    c.check(re.search(r"results = \{\[\]string\} len:3, cap:3", v), "`results = {[]string} len:3, cap:3`", v)
-    c.check("wg = {sync.WaitGroup}" in v and "start = {chan struct {}} len:0, cap:0" in v, "wg and start rows", v)
+    c.check("ch = chan int len:0, cap:5" in v, "drained buffered channel: `ch = chan int len:0, cap:5`", v)
+    c.check(re.search(r"results = \[\]string len:3, cap:3", v), "`results = []string len:3, cap:3`", v)
+    c.check("wg = sync.WaitGroup {" in v and "start = chan struct {} len:0, cap:0" in v, "wg and start rows", v)
     n.lua("_G.E2E_EV = nil require('dap').session():evaluate({ expression = 'wg.state.v', context = 'watch' }, function(err, r) _G.E2E_EV = r and r.result or tostring(err) end)")
     n.wait("return _G.E2E_EV ~= nil", 10, "evaluate wg")
     raw_state = n.lua("return _G.E2E_EV")
@@ -673,9 +1035,13 @@ def _(c):
     c.check(m and int(m.group(1)) >> 32 == 3, "WaitGroup counter is 3 (three workers not done)", raw_state)
     stacks = panel_text(n, "dapui_stacks")
     rows = [l.strip() for l in stacks.splitlines() if "Goroutine " in l]
-    c.check(rows and re.search(r"Goroutine 1  main\.demoFanout$", rows[0]) and len(rows) == 4,
-            "Call Stack: Goroutine 1 main.demoFanout + the 3 workers", stacks)
-    c.check(f"main.demoFanout main.go:{l1}" in stacks and "main.main main.go:61" in stacks, "frames: demoFanout at bp1, called from main.go:61", stacks)
+    # Every goroutine is listed since 2026-12-15 (hideSystemGoroutines = false), so count the workers.
+    # The header name may be cut (`main.demoFa…`) to keep the status; the frame row has it whole.
+    c.check(rows and re.search(r"● Goroutine +1  main\.demo\S* +BREAKPOINT$", rows[0])
+            and sum("main.demoFanout" in r for r in rows[1:]) == 3,
+            "Call Stack: Goroutine 1 main.demoFanout first (BREAKPOINT) + the 3 worker closures", stacks)
+    c.check(re.search(rf"main\.demoFanout +main\.go +{l1}$", stacks, re.M) and re.search(r"main\.main +main\.go +61$", stacks, re.M),
+            "frames in columns: demoFanout at bp1, called from main.go 61", stacks)
     vt = n.lua("""local ns = vim.api.nvim_get_namespaces()['nvim-dap-virtual-text'] local out = {}
       for _, m in ipairs(vim.api.nvim_buf_get_extmarks(0, ns or 0, 0, -1, { details = true })) do
         local t = '' for _, ch in ipairs(m[4].virt_text or {}) do t = t .. ch[1] end out[#out + 1] = t end
@@ -685,18 +1051,18 @@ def _(c):
     n.keys("<CR>")
     time.sleep(0.8)
     v = scopes(n)
-    c.check(re.search(r"qcount = \{uint\} 0\b", v) and re.search(r"dataqsiz = \{uint\} 5\b", v) and re.search(r"closed = \{uint32\} 1\b", v),
+    c.check(re.search(r"qcount = 0\b", v) and re.search(r"dataqsiz = 5\b", v) and re.search(r"closed = 1\b", v),
             "expanded ch: qcount 0, dataqsiz 5, closed 1", v)
     check_faithful(c, n, raw_vars(n, ["ch", "results", "wg"]), "bp1")
     # --- after Continue: values must update, and the change must be flagged
-    n.keys("<leader>dc")
+    n.keys("<leader>dC")
     wait_stopped(n, line=l2, timeout=20)
     time.sleep(1)
     panel_cursor(n, "dapui_scopes", " results = ")
     n.keys("<CR>")
     time.sleep(0.8)
     v = scopes(n)
-    done = all(f'[{i}] = {{string}} "worker-{i} done"' in v for i in range(3))
+    done = all(f'[{i}] = "worker-{i} done"' in v for i in range(3))
     c.check(done, "after Continue: results[0..2] = \"worker-N done\"", v)
     hl = n.lua("""for _, b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype == 'dapui_scopes' then
         local ns = require('dapui.render.canvas').namespace
@@ -721,7 +1087,7 @@ def _(c):
     stacks = n.lua("for _,b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype=='dapui_stacks' then return table.concat(vim.api.nvim_buf_get_lines(b,0,-1,false),'\\n') end end")
     c.shot("goroutines")
     c.check("main.worker" in stacks, "Call Stack shows the worker goroutine", stacks)
-    c.check(len(re.findall(r"Goroutine \d+  ", stacks)) >= 2, "several goroutines listed (`Goroutine N  fn` rows)", stacks)
+    c.check(len(re.findall(r"Goroutine +\d+  ", stacks)) >= 2, "several goroutines listed (`Goroutine N  fn` rows)", stacks)
     n.keys("<leader>dG")
     time.sleep(0.4)
     c.check(st(n)["cur"]["ft"] == "dapui_stacks", "<leader>dG focuses Call Stack", st(n)["cur"])
@@ -731,7 +1097,7 @@ def _(c):
     # them, then the next continue exits; checked 2026-12-03 on an M-series Mac, where they
     # always arrive together; the slower 2026-11-23 Linux box spread them out). So: when a
     # second stop comes, the list must refresh (freshness fix); when not, the run must end cleanly.
-    n.keys("<leader>dc")
+    n.keys("<leader>dC")
     try:
         wait_stopped(n, line=30, timeout=8)
         again = True
@@ -804,7 +1170,7 @@ def _(c):
         raise
     c.check(s["frame"]["file"] == "calc.go", "Debug Test stops in code under test", s["frame"])
     c.shot("debug_test")
-    n.keys("<leader>dc")
+    n.keys("<leader>dC")
     n.wait("return package.loaded['dap'] and require('dap').session() == nil", 30, "test finished")
     time.sleep(1)
     res = n.lua("local ok, r = pcall(function() local c=require('neotest').state; return c and 'ok' end) return tostring(ok)")
@@ -824,8 +1190,11 @@ def _(c):
     # drawn over code reads `fuRungtoeCursorer` in a text capture (faint on screen, fine
     # visually; seen 2026-12-03 once the menu landed over code). Opaque for this read only.
     n.lua("vim.o.pumblend = 0")
-    # right click on line 36 (`total := 0`) text in the editor window
-    pos = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then local p=vim.fn.screenpos(w, 41, 2); return {p.row,p.col} end end")
+    # right click on line 36 (`total := 0`) text in the editor window. It used to aim at
+    # line 41, which is below the window once the debug layout opens (lines 4-38 show at
+    # the stop), so screenpos gave 0,0 and the click missed the code.
+    pos = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then local p=vim.fn.screenpos(w, 36, 2); return {p.row,p.col} end end")
+    c.check(pos[0] > 0, "right-click target (line 36) is on screen", pos)
     n.mouse(pos[0], pos[1], "right")
     time.sleep(0.6)
     scr = n.screen()
@@ -840,9 +1209,11 @@ def _(c):
     time.sleep(1.5)
     fl = [w for w in st(n)["wins"] if w["float"]]
     c.shot("hover")
-    hover_txt = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.api.nvim_win_get_config(w).relative ~= '' then return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w),0,-1,false),' ') end end return ''")
+    # Every float's text: the first float is not always the hover (scrollview draws its scrollbar
+    # as a float too, and which one comes first depends on window ids).
+    hover_txt = n.lua("local t = {} for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.api.nvim_win_get_config(w).relative ~= '' then t[#t+1] = table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w),0,-1,false),' ') end end return table.concat(t, ' | ')")
     c.check(fl and "0" in hover_txt, "mouse hover shows variable value while stopped", (hover_txt, st(n)["wins"]))
-    c.check(re.search(r"total = \{int\} \d+", hover_txt), "hover reads total = {int} N (panel row format)", hover_txt)
+    c.check(re.search(r"total = \d+", hover_txt), "hover reads total = N (panel row format)", hover_txt)
     n.keys("<leader>dt")
     wait_no_session(n)
 

@@ -62,6 +62,16 @@ return {
         opts.options.separator_style = { " ", " " }
       end
 
+      -- The tabs start at the editor, not above the debugger's Variables /
+      -- Call Stack sidebar (debugging/layout.lua), as LazyVim already does for
+      -- neo-tree and the snacks explorer. bufferline reserves the width of a
+      -- full-height window of this filetype at the screen edge; the sidebar is
+      -- a column whose TOP window is always Variables (dapui_scopes). It reads
+      -- the layout on each tabline render, so it follows the sidebar opening,
+      -- closing and resizing with no autocmd of ours.
+      opts.options.offsets = opts.options.offsets or {}
+      table.insert(opts.options.offsets, { filetype = "dapui_scopes" })
+
       -- ERRORS ONLY. The indicator drops LazyVim's warning count, and the
       -- warning/info/hint name colours are pointed back at the plain ones
       -- below: bufferline colours a tab's name by its WORST diagnostic, so a

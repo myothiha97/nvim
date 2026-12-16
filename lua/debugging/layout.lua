@@ -46,6 +46,7 @@ M.layouts = {
 local state = {
   console = false, -- adapter asked for a terminal this session
   equalalways = nil, -- saved 'equalalways' while panels are open
+  close_on_end = false, -- <leader>dT: close the panels instead of keeping them
 }
 
 local function layout_obj(i)
@@ -161,6 +162,14 @@ function M.focus_repl()
   end
 end
 
+-- <leader>dT: the session's end closes the panels instead of keeping them.
+-- Cleared only by the next session's start: one end fires both `terminated`
+-- and `disconnect`, and clearing it on the first let the second reopen the
+-- tray.
+function M.close_on_end()
+  state.close_on_end = true
+end
+
 function M.toggle()
   if any_open() then
     M.close_all()
@@ -172,10 +181,12 @@ end
 
 -- Window titles + one hint each. Sidebar windows keep their width and the
 -- tray its height when other splits open or close.
+-- Watches says "d del", not "d remove": the longer word pushed "h/l fold" out
+-- of the 46-column sidebar (fit_hint drops items from the end).
 local TITLES = {
-  dapui_scopes = { "VARIABLES", "dbl-click expand · e edit · w watch · y copy" },
-  dapui_stacks = { "CALL STACK", "dbl-click expand/open/switch · t internals · y copy" },
-  dapui_watches = { "WATCHES", "i add · e edit · d remove · y copy" },
+  dapui_scopes = { "VARIABLES", "h/l fold · e edit · w watch · y copy" },
+  dapui_stacks = { "CALL STACK", "h/l fold/open · t runtime · y copy" },
+  dapui_watches = { "WATCHES", "i add · e edit · d del · h/l fold · y copy" },
   dapui_breakpoints = { "BREAKPOINTS", "o open · t enable/disable · d remove" },
   dapui_console = { "TERMINAL", "" },
 }
@@ -190,6 +201,54 @@ local function fit_hint(title, hint, width)
     table.remove(items)
   end
   return table.concat(items, " · ")
+end
+
+-- Rows are cut to the panel's text width when they are drawn
+-- (variables.panel_width). A panel drawn before its window existed (the
+-- sidebar swapping to its 3-panel variant) or then resized kept rows sized
+-- for another width, which wrapped them. Re-render when they differ, through
+-- dap-ui's public update_render (every panel: stacks, scopes, watches).
+-- Debounced, so a resize drag renders once when it stops. Split windows
+-- only: a dap-ui float resizes to its content, which could loop.
+local REFIT = { dapui_scopes = true, dapui_stacks = true, dapui_watches = true }
+local refit_timer
+
+local function refit(win, buf)
+  local ft = vim.bo[buf].filetype
+  if not REFIT[ft] or vim.api.nvim_win_get_config(win).relative ~= "" then
+    return
+  end
+  local drawn = require("debugging.variables").drawn_width(ft)
+  local info = vim.fn.getwininfo(win)[1]
+  if not drawn or not info or info.width - info.textoff == drawn then
+    return
+  end
+  refit_timer = refit_timer or vim.uv.new_timer()
+  refit_timer:stop()
+  refit_timer:start(
+    100,
+    0,
+    vim.schedule_wrap(function()
+      require("dapui").update_render({})
+    end)
+  )
+end
+
+-- dap-ui maps its float close keys (q, <Esc> -> <Cmd>q<CR>) on a panel's
+-- BUFFER when it shows the panel as a float (<leader>dW / dp / dv with the
+-- sidebar closed) and never removes them. Once that buffer moved into the
+-- sidebar, <Esc> or q there closed the panel's split (Watches vanished after
+-- <Esc> with watches still listed). Drop them when the buffer is shown in a
+-- split; dap-ui maps them again the next time it floats the panel.
+local function drop_float_close_keys(win, buf)
+  if vim.api.nvim_win_get_config(win).relative ~= "" then
+    return
+  end
+  for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do
+    if map.rhs == "<Cmd>q<CR>" then
+      pcall(vim.keymap.del, "n", map.lhs, { buffer = buf })
+    end
+  end
 end
 
 local function decorate(win, buf)
@@ -212,6 +271,7 @@ function M.setup()
 
   dap.listeners.after.event_initialized[key] = function()
     state.console = false
+    state.close_on_end = false
     M.open_tray()
   end
   dap.listeners.after.event_stopped[key] = function()
@@ -219,9 +279,18 @@ function M.setup()
       M.open_sidebar()
     end
   end
-  -- Ended: keep the panels, make sure the output is visible.
+  -- Ended: keep the panels, make sure the output is visible (unless
+  -- <leader>dT asked to close them).
   local function ended()
     vim.schedule(function()
+      if state.close_on_end then
+        -- Node: a child session ends before its parent; wait for the last.
+        if dap.session() then
+          return
+        end
+        M.close_all()
+        return
+      end
       M.open_tray()
       require("debugging.controls").refresh()
     end)
@@ -252,6 +321,8 @@ function M.setup()
       if TITLES[ft] or ft == "dap-repl" then
         for _, win in ipairs(vim.fn.win_findbuf(args.buf)) do
           decorate(win, args.buf)
+          refit(win, args.buf)
+          drop_float_close_keys(win, args.buf)
         end
       end
     end,
@@ -267,6 +338,7 @@ function M.setup()
           local buf = vim.api.nvim_win_get_buf(win)
           if TITLES[vim.bo[buf].filetype] then
             decorate(win, buf)
+            refit(win, buf)
           end
         end
       end

@@ -31,7 +31,7 @@ return {
       opts.floating = vim.tbl_deep_extend("force", opts.floating or {}, { max_width = 0.9, max_height = 0.5 })
       opts.controls = vim.tbl_deep_extend("force", opts.controls or {}, { enabled = true, element = "repl" })
       -- Call Stack: double-click / <CR> / za toggles a goroutine or opens a
-      -- frame (see debugging/stacks.lua); o opens, t shows runtime frames.
+      -- frame (see debugging/stacks.lua); o opens, t hides/shows runtime frames.
       opts.element_mappings = vim.tbl_deep_extend("force", opts.element_mappings or {}, {
         stacks = { expand = { "<CR>", "<2-LeftMouse>", "za" }, open = "o", toggle = "t" },
       })
@@ -46,7 +46,7 @@ return {
       -- nvim-dap-ui is updated. Check Call Stack after every dap-ui update;
       -- delete this line to roll back. Details: debugging/stacks.lua.
       package.loaded["dapui.components.threads"] = require("debugging.stacks")
-      -- GoLand-style one-line rows `name = {type} value` in Variables,
+      -- VS Code-style one-line rows `name = type preview…` in Variables,
       -- Watches and the Evaluate float; empty scopes hidden. Same warning
       -- (dap-ui INTERNAL modules); details and checks in debugging/
       -- variables.lua, watches.lua, scopes.lua, evaluate.lua. Delete a line to
@@ -56,9 +56,13 @@ return {
       package.loaded["dapui.components.scopes"] = require("debugging.scopes")
       package.loaded["dapui.components.hover"] = require("debugging.evaluate")
       require("dapui").setup(opts)
+      -- Calmer panel colours, linked to theme roles (debugging/highlights.lua).
+      require("debugging.highlights").setup()
       require("debugging.controls").setup()
       require("debugging.layout").setup()
       require("debugging.copy").setup() -- y: Copy Value (Variables, Watches), Copy Stack (Call Stack)
+      require("debugging.tree_keys").setup() -- h/l: collapse / expand in the tree panels
+      require("debugging.stacks").setup() -- K: full frame / goroutine in a float (Call Stack)
     end,
   },
 

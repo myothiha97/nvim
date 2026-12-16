@@ -20,6 +20,13 @@
 -- <leader>de on a struct variable shows `name = {type} {…}`, <CR> expands it,
 -- `e` edits the expression. Rollback: delete the `dapui.components.hover`
 -- line in plugins/ui.lua.
+--
+-- e asks for a new expression in a floating input (prompts.lua) and opens
+-- the float again on it through dap-ui's public eval (the float itself
+-- closes when the input takes focus). Upstream turned the float into a prompt
+-- buffer with the old expression as an extra first line; after <Esc> that
+-- edit never ended, so the next <leader>de showed only that line and a `> `
+-- prompt, and l / <CR> typed into it.
 
 local config = require("dapui.config")
 local util = require("dapui.util")
@@ -38,7 +45,6 @@ return function(client, send_ready)
   local expr_context = "hover"
   local expanded = false
   local render_vars = variables.new(client, send_ready, { width = float_width })
-  local prompt_func
 
   return {
     set_expression = function(new_expr, context)
@@ -51,10 +57,6 @@ return function(client, send_ready)
       local frame = client.session and client.session.current_frame
       if not frame or not expression then
         return
-      end
-
-      if prompt_func then
-        canvas:set_prompt("> ", prompt_func, { fill = expression })
       end
 
       local success, result =
@@ -82,7 +84,7 @@ return function(client, send_ready)
       else
         canvas:write(" = ")
         local used = vim.fn.strdisplaywidth(canvas.lines[canvas:length()])
-        local type_text = values.type_text(result.type, math.floor((width - used) * 0.6))
+        local type_text = values.type_text(result.type, math.floor((width - used) * 0.6), result.result)
         if type_text ~= "" then
           canvas:write({ { type_text, group = "DapUIType" }, " " })
           used = used + vim.fn.strdisplaywidth(type_text) + 1
@@ -108,12 +110,12 @@ return function(client, send_ready)
         canvas:add_mapping("repl", util.partial(util.send_to_repl, expression))
       end
       canvas:add_mapping("edit", function()
-        prompt_func = function(new_expr)
-          expression = new_expr
-          prompt_func = nil
-          send_ready()
-        end
-        send_ready()
+        local context = expr_context
+        require("debugging.prompts").input({ prompt = "Evaluate", default = expression }, function(value)
+          if value ~= "" then
+            require("dapui").eval(value, { context = context, enter = true })
+          end
+        end)
       end)
       canvas:write("\n")
 

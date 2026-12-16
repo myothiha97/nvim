@@ -1,7 +1,7 @@
 -- Python launch configurations.
 --
 -- LazyVim's python extra already sets up nvim-dap-python with debugpy (from
--- Mason) and gives, in <leader>dc: file, file:args, attach (host/port),
+-- Mason) and gives, in <leader>dC: file, file:args, attach (host/port),
 -- file:doctest. The interpreter is your project's: $VIRTUAL_ENV (set by
 -- <leader>cv VenvSelect), else ./venv or ./.venv. This adds:
 --
@@ -13,7 +13,7 @@
 -- <leader>dPt / dPc debug the test method / class under the cursor.
 --
 -- Added through an nvim-dap config provider (public API), like node.lua.
--- Cost: runs only when <leader>dc lists configurations.
+-- Cost: runs only when <leader>dC lists configurations.
 
 local M = {}
 

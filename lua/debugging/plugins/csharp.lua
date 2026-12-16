@@ -33,7 +33,7 @@ return {
     config = function(_, opts)
       require("easy-dotnet").setup(opts)
       local dap = require("dap")
-      -- Its own <leader>dc entry ("easy-dotnet" = Debug project…) is
+      -- Its own <leader>dC entry ("easy-dotnet" = Debug project…) is
       -- replaced by csharp.lua's, which Restart / Run Again can repeat.
       for _, ft in ipairs({ "cs", "fsharp", "vb" }) do
         dap.configurations[ft] = vim.tbl_filter(function(c)

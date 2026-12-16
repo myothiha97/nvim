@@ -236,11 +236,20 @@ local function fire_hover(pos)
     return
   end
 
+  -- Debug Call Stack panel: the float shows the full frame of the hovered
+  -- row (debugging/stacks.lua), anchored to the whole row.
+  local stack_row = vim.bo[bufnr].filetype == "dapui_stacks"
+
   -- LSP servers may return the nearest parent symbol for whitespace or
   -- punctuation. Require an actual word under the pointer before requesting.
-  local word_start, word_end = word_bounds(bufnr, pos.line, pos.column)
-  if not word_start then
-    return
+  local word_start, word_end
+  if stack_row then
+    word_start, word_end = 1, math.huge
+  else
+    word_start, word_end = word_bounds(bufnr, pos.line, pos.column)
+    if not word_start then
+      return
+    end
   end
 
   request_id = request_id + 1
@@ -287,7 +296,12 @@ local function fire_hover(pos)
 
     if winid then
       hover_geom = capture_geom(winid)
-      enable_leftmouse_guard()
+      -- Not for a Call Stack row: the guard re-queues the first click behind
+      -- the second, so a double-click on the row opened the PREVIOUS cursor
+      -- row's frame (dap-ui reads line(".")). That float needs no click-in.
+      if not stack_row then
+        enable_leftmouse_guard()
+      end
       -- Marker so the <Tab> keymap in config.keymaps doesn't accidentally
       -- focus this popup when iterating focusable floats.
       if pbuf then
@@ -302,6 +316,14 @@ local function fire_hover(pos)
       col_end = word_end,
     }
     return true
+  end
+
+  if stack_row then
+    local lines = require("debugging.stacks").row_lines(pos.line)
+    if lines then
+      show(lines)
+    end
+    return
   end
 
   local function lsp_hover()
@@ -420,7 +442,9 @@ local function on_mouse_move()
     return
   end
   local bufnr = vim.api.nvim_win_get_buf(pos.winid)
-  if SKIP_FT[vim.bo[bufnr].filetype] or vim.bo[bufnr].buftype ~= "" then
+  local ft = vim.bo[bufnr].filetype
+  -- Special buffers are skipped, except the debug Call Stack (frame float).
+  if SKIP_FT[ft] or (vim.bo[bufnr].buftype ~= "" and ft ~= "dapui_stacks") then
     return
   end
 
