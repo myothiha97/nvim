@@ -99,13 +99,42 @@ function M.restart()
   dap().restart()
 end
 
+-- Stop on an ATTACHED process detaches and leaves it running (GoLand / VS
+-- Code style), for the adapters listed here. Key = config type.
+-- Delve has no `terminate` request, so nvim-dap's Stop sends `disconnect`
+-- with `terminateDebuggee = true`, and Delve kills an attached process only
+-- when asked to. nvim-dap's own ExitPre handler already detaches attach
+-- sessions this way when Neovim quits; Stop now matches it.
+-- Launch sessions are killed as before. Node (js-debug) detaches by itself.
+-- Remote Delve servers (`--accept-multiclient`) leave the program in the state
+-- it is in, so a program stopped at a breakpoint stays stopped.
+-- Rollback: empty this table.
+local DETACH_ON_STOP = { go = true, delve = true }
+
 -- Stop (bar button, <leader>dt): the top-level session and its children.
 function M.stop()
   local session = dap().session()
-  if session then
-    dap().set_session(root(session))
-    dap().terminate({ hierarchy = true })
+  if not session then
+    return
   end
+  session = root(session)
+  dap().set_session(session)
+  local config = session.config or {}
+  if config.request == "attach" and DETACH_ON_STOP[config.type] then
+    local pid = tonumber(config.processId)
+    dap().terminate({
+      hierarchy = true,
+      disconnect_args = { terminateDebuggee = false },
+      on_done = function()
+        vim.notify(
+          pid and ("Detached: process %d keeps running"):format(pid) or "Detached: the program keeps running",
+          vim.log.levels.INFO
+        )
+      end,
+    })
+    return
+  end
+  dap().terminate({ hierarchy = true })
 end
 
 -- <leader>dT: stop and close the debug panels (<leader>dt keeps them, to read

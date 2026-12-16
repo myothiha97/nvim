@@ -1508,6 +1508,137 @@ def _(c):
     c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
 
 
+# ---------------------------------------------------------------- Stop on attach detaches (gap 2, 2026-12-17)
+LOOPAPP = os.path.realpath(FX) + "/goloop"  # real path: see ENVAPP
+LOOP_MAIN = """package main
+
+import (
+	"fmt"
+	"os"
+	"time"
+)
+
+func tick(i int) int {
+	return i + 1
+}
+
+func main() {
+	out := os.Args[1]
+	os.WriteFile(out+".pid", []byte(fmt.Sprint(os.Getpid())), 0o644)
+	for i := 0; ; i = tick(i) {
+		f, _ := os.OpenFile(out, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		fmt.Fprintln(f, i)
+		f.Close()
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+"""
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def ticks(path):
+    try:
+        return sum(1 for _ in open(path))
+    except OSError:
+        return 0
+
+
+def keeps_ticking(path, secs=1.0):
+    before = ticks(path)
+    time.sleep(secs)
+    return ticks(path) > before
+
+
+def make_loopapp():
+    """Builds the loop program and starts it OUTSIDE Neovim, as a running server would be."""
+    import shutil, subprocess
+    shutil.rmtree(LOOPAPP, ignore_errors=True)
+    os.makedirs(LOOPAPP + "/.vscode")
+    with open(LOOPAPP + "/go.mod", "w") as f:
+        f.write("module example.com/goloop\n\ngo 1.25\n")
+    with open(LOOPAPP + "/main.go", "w") as f:
+        f.write(LOOP_MAIN)
+    subprocess.run(["go", "build", "-gcflags=all=-N -l", "-o", "loopbin", "."], cwd=LOOPAPP, check=True)
+    # Started through `sh -c '... &'`, so it is NOT this script's child: on macOS, once Delve attaches,
+    # the parent's waitpid reports a child as finished while it still runs (Popen.poll() lied), and a
+    # killed child would stay a zombie that kill(pid, 0) still sees. Orphaned, launchd reaps it.
+    out = subprocess.run(["sh", "-c", f"'{LOOPAPP}/loopbin' '{LOOPAPP}/attached.ticks' >/dev/null 2>&1 & echo $!"],
+                         cwd=LOOPAPP, capture_output=True, text=True, check=True)
+    pid = int(out.stdout.strip())
+    launch = {"version": "0.2.0", "configurations": [
+        {"name": "attachpid", "type": "go", "request": "attach", "mode": "local", "processId": pid},
+        {"name": "runloop", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}",
+         "args": [LOOPAPP + "/launched.ticks"]},
+    ]}
+    with open(LOOPAPP + "/.vscode/launch.json", "w") as f:
+        json.dump(launch, f, indent=2)
+    with open(LOOPAPP + "/.gitignore", "w") as f:
+        f.write("loopbin\n*.ticks\n*.pid\n__debug_bin*\n")
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=LOOPAPP, check=True)
+    return pid
+
+
+@test("go/attach-stop-detaches")
+def _(c):
+    pid = make_loopapp()
+    try:
+        clean_bp_store()
+        c.n = n = open_nvim(LOOPAPP, ["main.go"])
+        n.keys(":10<CR><BP>")
+        pick_config(n, "attachpid")
+        wait_stopped(n, line=10, fn="tick")
+        c.shot("attached_stop")
+        c.check(alive(pid), "attached process alive while stopped at the breakpoint")
+
+        # Stop: detach, the process keeps running (it was killed before gap 2).
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(0.8)
+        c.check(alive(pid), "Stop on an attached Go process leaves it alive")
+        c.check(keeps_ticking(LOOPAPP + "/attached.ticks"), "detached process keeps running (not left halted)")
+        msgs = n.messages()
+        c.check(f"Detached: process {pid} keeps running" in msgs, "Stop says the process was detached, with its pid", msgs[-300:])
+        b = bar(n) or ""
+        c.check("Again" in b, "bar offers Run Again after detach", b)
+
+        # Run Again re-attaches to the same pid; <leader>dT (stop and close) detaches too.
+        n.keys("<leader>dl")
+        wait_stopped(n, line=10, fn="tick")
+        c.check(n.lua("return require('dap').session().config.processId") == pid, "Run Again re-attaches to the same pid")
+        n.keys("<leader>dT")
+        wait_no_session(n, 20)
+        time.sleep(0.8)
+        c.check(alive(pid) and keeps_ticking(LOOPAPP + "/attached.ticks"), "<leader>dT detaches too, process keeps running")
+        c.check(not any(w["ft"].startswith("dap") for w in st(n)["wins"]), "<leader>dT closed the panels", fts(n))
+
+        # Regression: Stop on a LAUNCH session still ends the program.
+        pick_config(n, "runloop")
+        wait_stopped(n, line=10, fn="tick")
+        lpid = int(open(LOOPAPP + "/launched.ticks.pid").read())
+        c.check(alive(lpid), "launched program running while stopped")
+        detached_before = n.messages().count("Detached:")
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        t0 = time.time()
+        while alive(lpid) and time.time() - t0 < 5:
+            time.sleep(0.2)
+        c.check(not alive(lpid), "Stop on a launch session still kills the program")
+        c.check(n.messages().count("Detached:") == detached_before, "no detach message for a launch session")
+        bad, _ = errors_in_messages(n)
+        c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+    finally:
+        if alive(pid):
+            os.kill(pid, 9)
+
+
 if __name__ == "__main__":
     rep = int(os.environ.get("REPEAT", "1"))
     only = sys.argv[1:] or None
