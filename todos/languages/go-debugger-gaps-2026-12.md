@@ -54,6 +54,29 @@ Source: `~/go/pkg/mod/github.com/go-delve/delve@v1.27.2/service/dap/server.go`.
 | 6 | Core dumps | `mode = "core"` + `coreFilePath` in launch. `pkg/proc/core` reads Linux ELF cores and Delve's own dumps; **no macOS core reader** | New picker entry (binary + core path prompts). On the Mac: cores from Linux servers / containers with the matching Linux binary. Testing needs Docker | ~1 h + Docker |
 | 7 | Data breakpoints ("break on value change") | `SupportsDataBreakpoints = true`; `onDataBreakpointInfoRequest` (by variable name + frame, struct fields too) | Custom layer: Variables key / right-click "Break on Value Change" -> `dataBreakpointInfo` -> `setDataBreakpoints` (always the full list). Session-only (not persisted, like VS Code). Show them in the breakpoint list; handle stops with reason "data breakpoint". Limits to surface: few hardware watchpoints (4), removed when the variable leaves scope. nvim-dap never sends `setDataBreakpoints`, so it can't clobber them | ~3–4 h |
 
+## Gap 1 risk notes (highest regression risk of the set)
+
+`variables.lua` draws Variables, Watch children and the Evaluate float, and replaces a
+dap-ui internal module. Keep the paging in its own module that `variables.lua` calls
+only when `indexedVariables` > children loaded, and check before commit:
+
+- Maps: Delve counts map entries differently from slice items (`maybeLoadResliced`
+  wants `2 * count` children for a map); do the range math per kind.
+- `y` / `K` on an element inside a range row: `copy.lua` `row_path` walks up to named
+  rows, and a `[64..127]` row has no `DapUIVariable` name. `copy.lua` must learn range
+  rows (start offset) or those keys break.
+- `h` / `l` (`tree_keys.lua`), the changed-value highlight (path keys), pointer
+  skipping (`values.unwrap`) and `<leader>dH` details must behave the same inside ranges.
+- New fixture: a slice of 200 items and a map of 100 entries, plus every existing
+  panel scenario on branch and `main`.
+
+Fallback if paging proves too invasive: the `maxArrayValues` launch attribute
+(`delve.lua` opts), zero UI change, but every stop then loads up to that many
+elements per large slice in scope (slower stops, heavier rows). VS Code pages instead.
+
+Gap 7 is low risk to existing behaviour (own requests, nvim-dap never sends
+`setDataBreakpoints`); its limits are Delve / hardware ones, same as VS Code.
+
 Not today (gap 8, design agreed in principle): filter mode in Variables / Call Stack,
 `f` set or edit a filter (input prompt), `F` clear; title shows `filter: <text>`;
 matches plus their parents; Call Stack matches goroutine id / function / pprof label.
