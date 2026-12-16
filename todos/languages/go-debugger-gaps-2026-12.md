@@ -46,7 +46,7 @@ Source: `~/go/pkg/mod/github.com/go-delve/delve@v1.27.2/service/dap/server.go`.
 
 | # | Gap | Verified | Plan | Effort incl. E2E |
 |---|---|---|---|---|
-| 1 | Slices / maps over 64 items unreachable in Variables | `onVariablesRequest`: `filter = "indexed"` + `start` / `count` -> `maybeLoadResliced`; children carry `indexedVariables` | In our `lua/debugging/variables.lua` (owns the rows): when `indexedVariables` > children loaded, render VS Code-style range rows `[0..63]`, `[64..127]` … that fetch their range on expand. Other rows unchanged. `maxArrayValues` is also a launch attribute (`types.go`), not needed | ~2 h |
+| 1 | Slices / maps over 64 items unreachable in Variables | `onVariablesRequest`: `filter = "indexed"` + `start` / `count` -> `maybeLoadResliced`; children carry `indexedVariables` | **Option C (Myo, 2026-12-16): a separate "all items" viewer, no change to the panels.** See "Gap 1 plan" below | ~2 h |
 | 2 | Stop kills an attached process | `onDisconnectRequest`: an attached process (`AttachPid != 0`) is killed only with `terminateDebuggee = true`; Delve starts with `SupportTerminateDebuggee = false` | In `controls.lua` stop: for Go attach sessions (`config.request == "attach"`) send `disconnect { terminateDebuggee = false }` instead of nvim-dap's terminate path. Update the README line "Stop ends the debuggee for attached processes too" | ~30 min |
 | 3 | No `envFile` | vscode-go reads it client-side; Delve doesn't | `delve.lua` `on_config`: read `envFile` (string or list, `${workspaceFolder}` expanded), parse `KEY=VALUE` / `export`, quotes, `#` comments; merge under `env` (launch.json `env` wins). Only when `envFile` is set | ~45 min |
 | 4 | Keys | see Decisions | next/prev breakpoint (keys to agree), `zM` collapse all, `Y` Copy as Expression (`evaluateName`, fall back to the row path from `copy.lua`) | ~1 h |
@@ -54,25 +54,52 @@ Source: `~/go/pkg/mod/github.com/go-delve/delve@v1.27.2/service/dap/server.go`.
 | 6 | Core dumps | `mode = "core"` + `coreFilePath` in launch. `pkg/proc/core` reads Linux ELF cores and Delve's own dumps; **no macOS core reader** | New picker entry (binary + core path prompts). On the Mac: cores from Linux servers / containers with the matching Linux binary. Testing needs Docker | ~1 h + Docker |
 | 7 | Data breakpoints ("break on value change") | `SupportsDataBreakpoints = true`; `onDataBreakpointInfoRequest` (by variable name + frame, struct fields too) | Custom layer: Variables key / right-click "Break on Value Change" -> `dataBreakpointInfo` -> `setDataBreakpoints` (always the full list). Session-only (not persisted, like VS Code). Show them in the breakpoint list; handle stops with reason "data breakpoint". Limits to surface: few hardware watchpoints (4), removed when the variable leaves scope. nvim-dap never sends `setDataBreakpoints`, so it can't clobber them | ~3–4 h |
 
-## Gap 1 risk notes (highest regression risk of the set)
+## Gap 1 plan: option C, separate viewer (Myo, 2026-12-16: safest, no previous code affected)
 
-`variables.lua` draws Variables, Watch children and the Evaluate float, and replaces a
-dap-ui internal module. Keep the paging in its own module that `variables.lua` calls
-only when `indexedVariables` > children loaded, and check before commit:
+Options weighed: A paging rows inside Variables (VS Code style) changes
+`variables.lua` (Variables, Watch children, Evaluate float), `copy.lua` row lookup and
+`tree_keys.lua`: highest regression risk. B raising `maxArrayValues` changes no code
+but makes EVERY stop load up to N items per large slice in scope: rejected, it
+changes current performance. **C chosen.**
 
-- Maps: Delve counts map entries differently from slice items (`maybeLoadResliced`
-  wants `2 * count` children for a map); do the range math per kind.
-- `y` / `K` on an element inside a range row: `copy.lua` `row_path` walks up to named
-  rows, and a `[64..127]` row has no `DapUIVariable` name. `copy.lua` must learn range
-  rows (start offset) or those keys break.
-- `h` / `l` (`tree_keys.lua`), the changed-value highlight (path keys), pointer
-  skipping (`values.unwrap`) and `<leader>dH` details must behave the same inside ranges.
-- New fixture: a slice of 200 items and a map of 100 entries, plus every existing
-  panel scenario on branch and `main`.
+- New module (e.g. `lua/debugging/pages.lua`) + one new buffer-local key in
+  Variables / Watches (pick it after a conflict check, ask Myo). `variables.lua`,
+  `watches.lua`, `scopes.lua`, `evaluate.lua` stay byte-identical.
+- The key resolves the row's variable with `copy.lua`'s existing lookup (the one `y`
+  and `K` use; reuse it, do not change its behaviour), then requests ranges itself:
+  `variables { variablesReference, filter = "indexed", start, count }`.
+- Own float: `[64] = value` one line per item (`values.value_text`, cut to width),
+  next / previous page keys, page counter in the title. Read-only.
+- Lives only while stopped: closed on continue / step / session end (handles expire).
+- Rows the panel shows today (items 0–63) are unchanged; the viewer is extra.
+- Rollback: delete the one line that registers the key.
 
-Fallback if paging proves too invasive: the `maxArrayValues` launch attribute
-(`delve.lua` opts), zero UI change, but every stop then loads up to that many
-elements per large slice in scope (slower stops, heavier rows). VS Code pages instead.
+### Performance budget (measure, do not assume)
+
+- Work runs only on the key press and on a page change. No autocmds, timers or
+  per-keystroke code; the close-on-continue hook is a dap listener added when the
+  float opens and removed when it closes.
+- Page size 100 (maps: Delve loads 2 children per entry). Stop rule: one page request
+  + render under 50 ms for 100 struct items on the fixture; measure with
+  `vim.uv.hrtime` around request and render and record the numbers in the PR.
+- Known side effect to measure: nvim-dap-virtual-text refreshes on every `variables`
+  reply (`after.variables` listener), so each page request also redraws the inline
+  values. Measure that refresh on a real file; E2E must show the inline text is
+  identical before and after paging. If the refresh is costly, report it before
+  committing (do not patch the plugin).
+- Normal stops must cost the same as on `main`: time a step on the fixture with and
+  without the branch (no new work per stop).
+
+### Tests
+
+- Fixture: a slice of 200 ints, a slice of 150 structs, a map of 100 entries, a
+  small slice of 3 (viewer says there is nothing more to page, or shows the 3).
+- Viewer: items 64+ reachable, last page, map keys and values right, closes on step,
+  key on a non-slice row gives a message, no Lua errors.
+- Regression: every existing panel scenario (`panel-rows`, `panel-tree-keys`,
+  `panel-edit-and-width`, `panel-details`, `display-correctness`,
+  `function-bp-watches-eval-repl-copy`, `inline-values-K`) identical on branch and
+  `main`. Negative control: viewer key disabled -> the new checks fail.
 
 Gap 7 is low risk to existing behaviour (own requests, nvim-dap never sends
 `setDataBreakpoints`); its limits are Delve / hardware ones, same as VS Code.
