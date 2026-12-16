@@ -210,9 +210,13 @@ local hover_opts = {
   max_height = 30,
 }
 
--- Override default K hover with enhanced popup
+-- Override default K hover with enhanced popup. While debugging, K on a line
+-- with inline debug values shows them in full instead (debugging/inline.lua).
+-- LSP buffers use LazyVim's buffer-local K (plugins/lsp.lua), which does the same.
 vim.keymap.set("n", "K", function()
-  vim.lsp.buf.hover(hover_opts)
+  require("debugging.inline").hover_or(function()
+    vim.lsp.buf.hover(hover_opts)
+  end)
 end, { desc = "Hover Documentation" })
 
 -- NES wraps <Esc> with expr=true (copilot/keymaps/init.lua:126). Expression-mode
@@ -466,6 +470,7 @@ local LSP_DOC_FOCUS_IDS = {
   "textDocument/hover",
   "textDocument/signatureHelp",
   "rust-analyzer-hover-actions",
+  "debug_inline_values", -- K on a line with inline debug values (debugging/inline.lua)
   "line",
   "cursor",
   "buffer",

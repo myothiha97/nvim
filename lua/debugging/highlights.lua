@@ -6,7 +6,8 @@
 -- function blue, so the panels were louder than the code beside them.
 --
 -- Here every group is a LINK to an existing theme role, never a hex, so the
--- panels follow the theme and the palette has one source:
+-- panels follow the theme and the palette has one source (one exception, the
+-- inline values, see M.apply):
 --   * variable names  -> field teal (@variable.member), as names read in code
 --   * types, files, chevrons, status -> Comment: secondary, readable, quiet
 --   * values          -> body text; strings and numbers in their syntax colours
@@ -42,6 +43,14 @@ function M.apply()
   for group, target in pairs(LINKS) do
     vim.api.nvim_set_hl(0, group, { link = target })
   end
+  -- Inline values at the end of the line (nvim-dap-virtual-text): the warm
+  -- neutral comment grey (Myo, 2026-12-16), read by ROLE from the palette, not
+  -- Comment, which is the cooler `comment.dim`. The one non-link here: no
+  -- theme group carries this grey. Plugin default (link Comment) when the
+  -- palette is not there (another colorscheme).
+  local ok, palette = pcall(require, "colorschemes.solarized-osaka.palette")
+  local fg = ok and vim.tbl_get(palette, "variants", "comment", "neutral")
+  vim.api.nvim_set_hl(0, "NvimDapVirtualText", fg and { fg = fg } or { link = "Comment" })
 end
 
 function M.setup()

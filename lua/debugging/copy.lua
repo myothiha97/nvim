@@ -16,11 +16,15 @@
 -- `.namespace` (README "Upstream internals"). If dap-ui changes them, `y`
 -- reports "Nothing to copy here" and nothing else is affected.
 --
+-- Inspect: `K` on the same rows shows that full value in a float, VS Code
+-- `name = type value` with the code's syntax colours (debugging/inline.lua
+-- draws it, the same float as K on a code line with inline values).
+--
 -- Copy Stack (JetBrains): `y` or right-click in the Call Stack panel copies
 -- the stopped thread's frames as text, one "function  file:line" per line,
 -- runtime frames included (one DAP stackTrace request).
 --
--- Cost: runs only on `y` / the menu entry; a few DAP requests per copy.
+-- Cost: runs only on `y` / `K` / the menu entry; a few DAP requests each.
 
 local M = {}
 local api = vim.api
@@ -122,11 +126,16 @@ local function put(value, label)
   vim.notify(("Copied %s%s"):format(label, lines > 1 and (" (" .. lines .. " lines)") or ""), vim.log.levels.INFO)
 end
 
-function M.copy()
+-- The cursor row's variable, fetched again from the adapter, in full: calls
+-- on_done(value, label, variable) on the main loop. `variable` is the DAP
+-- variable (name, type, variablesReference), or for a watch header
+-- { name = expression, type = evaluate's type }. `what` prefixes the messages;
+-- `empty` replaces "Nothing to … here" on a row without a value.
+local function resolve(what, on_done, empty)
   local session = package.loaded["dap"] and require("dap").session()
   local path = session and row_path(api.nvim_get_current_buf(), vim.fn.line(".") - 1)
   if not path or (path.root == "scope" and #path.names == 0) then
-    vim.notify("Nothing to copy here", vim.log.levels.INFO)
+    vim.notify(empty or ("Nothing to " .. what:lower() .. " here"), vim.log.levels.INFO)
     return
   end
   local frame_id = session.current_frame and session.current_frame.id
@@ -136,7 +145,16 @@ function M.copy()
     local ok, err = pcall(function()
       local ref, expr, parent_type
       if path.root == "scope" then
-        for _, s in ipairs(request(session, "scopes", { frameId = frame_id }).scopes or {}) do
+        -- The frame's scopes as nvim-dap already holds them (`frame.scopes`,
+        -- an nvim-dap internal), so no `scopes` request: dap-ui redraws
+        -- Variables, Watches and Call Stack on every scopes reply, and that
+        -- redraw closed the K float as soon as it opened. Requested only when
+        -- missing (then K's float may close; `y` is unaffected).
+        local scopes = session.current_frame and session.current_frame.scopes
+        if type(scopes) ~= "table" or #scopes == 0 then
+          scopes = request(session, "scopes", { frameId = frame_id }).scopes or {}
+        end
+        for _, s in ipairs(scopes) do
           if s.name == path.scope then
             ref = s.variablesReference
           end
@@ -156,11 +174,11 @@ function M.copy()
         end
       end
 
-      local value, label = nil, expr
+      local value, label, variable = nil, expr, nil
       for i, name in ipairs(path.names) do
         local v = find(session, ref, name, parent_type)
         if i == #path.names then
-          value, label, expr = v.value, name, v.evaluateName
+          value, label, expr, variable = v.value, name, v.evaluateName, v
         else
           ref, parent_type = v.variablesReference, v.type
         end
@@ -171,6 +189,7 @@ function M.copy()
           local got, res = pcall(request, session, "evaluate", { expression = expr, frameId = frame_id, context = ctx })
           if got and res.result then
             value = res.result
+            variable = variable or { name = expr, type = res.type, variablesReference = res.variablesReference or 0 }
           end
         end
       end
@@ -178,15 +197,33 @@ function M.copy()
         error("no value", 0)
       end
       vim.schedule(function()
-        put(value, label or "value")
+        on_done(value, label or "value", variable or { name = label or "value" })
       end)
     end)
     if not ok then
       vim.schedule(function()
-        vim.notify("Copy Value: " .. tostring(err), vim.log.levels.WARN)
+        vim.notify(what .. ": " .. tostring(err), vim.log.levels.WARN)
       end)
     end
   end)()
+end
+
+function M.copy()
+  resolve("Copy Value", put)
+end
+
+-- K: the row's full value in a float, `name = type value` with the code's
+-- syntax colours (the same float as K on a code line, debugging/inline.lua).
+-- The language comes from the stopped frame's file.
+function M.inspect()
+  local session = require("dap").session()
+  local frame = session and session.current_frame
+  local path = frame and frame.source and frame.source.path
+  local ft = path and vim.filetype.match({ filename = path }) or ""
+  resolve("Inspect", function(value, _, variable)
+    local inline = require("debugging.inline")
+    inline.show({ inline.full_text(vim.tbl_extend("force", variable, { value = value })) }, ft)
+  end, "No value to show on this row")
 end
 
 function M.copy_stack()
@@ -213,7 +250,7 @@ function M.copy_stack()
   end)()
 end
 
--- `y` in the Variables, Watches and Call Stack panels. Normal-mode only: to
+-- `y` in the Variables, Watches and Call Stack panels, `K` in Variables and Watches. Normal-mode only: to
 -- copy panel text itself, select it (v / V) and press y as usual.
 function M.setup()
   api.nvim_create_autocmd("FileType", {
@@ -224,6 +261,7 @@ function M.setup()
         vim.keymap.set("n", "y", M.copy_stack, { buffer = args.buf, desc = "Copy Stack" })
       else
         vim.keymap.set("n", "y", M.copy, { buffer = args.buf, desc = "Copy Value" })
+        vim.keymap.set("n", "K", M.inspect, { buffer = args.buf, desc = "Show full value" })
       end
     end,
   })
