@@ -33,3 +33,24 @@ No expandable tree inside the hover tooltip, no drag-and-drop panes or single-cl
 expand, no hot reload / edit-and-continue, none of PyCharm's DataFrame viewer, CLion's
 memory view or Rider's evaluation engine. Heavy C++ / C# debugging stays in JetBrains
 (rules.md, rule 9).
+
+## Audit 2026-12-16 (after PR #135 / #138)
+
+Rough coverage of VS Code / JetBrains, weighted by daily use (feature-list count in
+brackets): Go ~85–90% (~50%), JS / TS / Node ~75% (~50%), Python ~80% (~55%),
+Rust ~55% (~35%), C# ~60% of Rider (~40%), C / C++ not set up. Go work:
+`todos/languages/go-debugger-gaps-2026-12.md`.
+
+- **Node / TS:** "Launch file" on `.ts` is broken on the Mac (no `tsx`,
+  `ts-launch-needs-tsx.md`). Biggest gap: browser debugging (js-debug `pwa-chrome`) for
+  the React portals and a server + client compound for Next.js (M). Deno works through
+  js-debug (S). VS Code's terminal auto-attach is missing (M).
+- **Bun:** hard. Bun's debugger speaks the WebKit inspector protocol, which js-debug
+  can't attach to; VS Code uses Bun's own extension adapter. Possible in Neovim but L
+  and fragile.
+- **Rust:** works through rustaceanvim + codelldb (`lang.rust` extra). neotest's Rust
+  adapter is off in `plugins/testing.lua` until rust-analyzer is installed. codelldb
+  supports memory, disassembly and watchpoints; we have no UI for them.
+- **Python:** unchanged from the table above.
+- **C#:** unchanged; still never E2E-tested on the Mac.
+- **C / C++:** `lang.clangd` not enabled; codelldb is already installed (via Rust).
