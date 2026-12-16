@@ -38,7 +38,23 @@ One branch + PR per feature, or one PR with one commit per feature. Worktree fro
   with indent). Probe candidates against native Vim, LazyVim and this config, then ask
   Myo. Collapse all: `zM` in Call Stack / Variables (Vim convention, aerial uses it
   too). Copy as Expression: `Y` in Variables / Watches (next to `y` Copy Value).
-- **Order:** today-sized first (1, 2, 3, 4, local part of 5), then 6 and 7.
+- **Order (Myo, 2026-12-16), by value for real Go work:**
+  1. **Gap 3 `envFile`** first: ledgerflow (`~/Desktop/projects/ledgerflow`) reads
+     `DATABASE_URL` / `PORT` / `APP_ENV` with `os.Getenv` and only the Makefile loads
+     `.env` (`-include .env`), so every Delve launch of that server starts without
+     them and `config.Load()` fails.
+  2. **Gap 2** detach on Stop (safety).
+  3. **Gap 4** keys.
+  4. **Gap 1** big slices, as option C (separate viewer; Myo chose it over deferring).
+     Low frequency (a few times a month at most); workarounds until then: Watch /
+     Evaluate `rows[100]` or `rows[64:128]`, or a conditional breakpoint in the loop.
+  5. **Gap 5** remote / Docker attach (ledgerflow has `docker-compose.yml`).
+- **Gaps 6 and 7: recommended to DEFER** (awaiting Myo's confirmation). 6 core dumps:
+  very low value (panics are logged by the recovery middleware; hangs use SIGQUIT /
+  pprof; Delve reads no macOS cores). 7 data breakpoints: about once a month or less,
+  but saves an hour when a "who mutated this?" bug hits; build it then. Alternatives
+  today: `gr` on the field + breakpoints at each write, conditional breakpoints,
+  `go test -race`.
 
 ## Gaps, with what was verified in Delve 1.27.2's source
 
