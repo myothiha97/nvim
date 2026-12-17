@@ -1784,6 +1784,224 @@ def _(c):
     c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
 
 
+
+# ---------------------------------------------------------------- All Items viewer `p` (gap 1, 2026-12-17)
+PAGESAPP = os.path.realpath(FX) + "/gopages"  # real path: see ENVAPP
+PAGES_MAIN = """package main
+
+import "fmt"
+
+type Item struct {
+	ID   int
+	Name string
+}
+
+type Key struct{ A, B int }
+
+func main() {
+	ints := make([]int, 200)
+	for i := range ints {
+		ints[i] = i * 10
+	}
+	items := make([]Item, 150)
+	for i := range items {
+		items[i] = Item{ID: i, Name: fmt.Sprintf("item-%d", i)}
+	}
+	m := map[int]string{}
+	for i := 0; i < 100; i++ {
+		m[i] = fmt.Sprintf("v%d", i)
+	}
+	mk := map[Key]Item{}
+	for i := 0; i < 70; i++ {
+		mk[Key{i, i}] = Item{ID: i}
+	}
+	small := []int{1, 2, 3}
+	pi := &ints
+	empty := []int{}
+	name := "plain"
+	fmt.Println(len(ints), len(items), len(m), len(mk), small, len(*pi), empty, name) // bp
+}
+"""
+PAGES_BP = PAGES_MAIN.splitlines().index([l for l in PAGES_MAIN.splitlines() if l.endswith("// bp")][0]) + 1
+
+
+def make_pagesapp():
+    import shutil, subprocess
+    shutil.rmtree(PAGESAPP, ignore_errors=True)
+    os.makedirs(PAGESAPP + "/.vscode")
+    launch = {"version": "0.2.0", "configurations": [
+        {"name": "pagesapp", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}"}]}
+    files = {"go.mod": "module example.com/gopages\n\ngo 1.25\n", "main.go": PAGES_MAIN,
+             ".vscode/launch.json": json.dumps(launch, indent=2)}
+    for name, text in files.items():
+        with open(os.path.join(PAGESAPP, name), "w") as f:
+            f.write(text)
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=PAGESAPP, check=True)
+
+
+VIEW_LUA = """
+  local c = vim.api.nvim_win_get_config(0)
+  if c.relative == '' then return vim.NIL end
+  local t = c.title
+  if type(t) == 'table' then local s = {} for _, ch in ipairs(t) do s[#s+1] = ch[1] end t = table.concat(s) end
+  return { title = t or '', lines = vim.api.nvim_buf_get_lines(0, 0, -1, false) }
+"""
+
+
+def view(n):
+    return n.lua(VIEW_LUA)
+
+
+def floats(n):
+    return n.lua("local k=0 for _,w in ipairs(vim.api.nvim_list_wins()) do if vim.api.nvim_win_get_config(w).relative ~= '' then k=k+1 end end return k")
+
+
+def open_view(n, ft, pat, title_pat):
+    """`p` on the panel row containing pat; wait for the float whose title matches title_pat."""
+    panel_cursor(n, ft, pat)
+    n.keys("p", settle=0.2)
+    n.wait(f"local c=vim.api.nvim_win_get_config(0) if c.relative=='' then return false end "
+           f"local s='' for _,ch in ipairs(c.title or {{}}) do s=s..ch[1] end "
+           f"return s:find({json.dumps(title_pat, ensure_ascii=False)}, 1, true) ~= nil and #vim.api.nvim_buf_get_lines(0,0,-1,false) > 0 "
+           f"and vim.api.nvim_buf_get_lines(0,0,1,false)[1] ~= ''", 10, f"viewer {title_pat}")
+    return view(n)
+
+
+def page_to(n, key, title_pat):
+    n.keys(key, settle=0.2)
+    n.wait(f"local s='' for _,ch in ipairs(vim.api.nvim_win_get_config(0).title or {{}}) do s=s..ch[1] end "
+           f"return s:find({json.dumps(title_pat, ensure_ascii=False)}, 1, true) ~= nil", 10, f"page {title_pat}")
+    return view(n)
+
+
+def inline_on(n, path_end, lnum=None):
+    """All inline-value text in the buffer whose name ends in path_end (lnum unused: kept for call sites)."""
+    return n.lua("""
+      local path_end, lnum = ...
+      local ns = vim.api.nvim_get_namespaces()['nvim-dap-virtual-text']
+      if not ns then return '' end
+      for _, b in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_get_name(b):sub(-#path_end) == path_end then
+          local out = {}
+          for _, m in ipairs(vim.api.nvim_buf_get_extmarks(b, ns, 0, -1, {details=true})) do
+            for _, ch in ipairs(m[4].virt_text or {}) do out[#out+1] = ch[1] end
+          end
+          return table.concat(out, '|')
+        end
+      end
+      return ''""", path_end, lnum) or ""
+
+
+@test("go/pages-all-items")
+def _(c):
+    make_pagesapp()
+    clean_bp_store()
+    c.n = n = open_nvim(PAGESAPP, ["main.go"])
+    n.keys(f":{PAGES_BP}<CR><BP>")
+    pick_config(n, "pagesapp")
+    wait_stopped(n, line=PAGES_BP)
+    time.sleep(0.6)
+    vars_before = panel_text(n, "dapui_scopes")
+    inline_before = inline_on(n, "/main.go", PAGES_BP)
+    c.check("ints = " in vars_before and inline_before, "stopped with Variables and inline values", vars_before[:400])
+
+    # 200 ints: 2 pages of 100, items past the panel's 64 reachable.
+    v = open_view(n, "dapui_scopes", " ints = ", "ints  [0–99] of 200")
+    c.shot("pages_ints")
+    c.check(len(v["lines"]) == 100 and v["lines"][0] == "[0] = 0" and v["lines"][99] == "[99] = 990",
+            "p on ints: page 1 is [0]..[99]", (v["title"], v["lines"][:2], v["lines"][-1:]))
+    c.check(v["lines"][64] == "[64] = 640", "item 64 (past the panel's 64) is shown", v["lines"][63:66])
+    ms = n.lua("return require('debugging.pages').last")
+    print(f"  timing: 100 ints request {ms['request']:.1f} ms, render {ms['render']:.1f} ms", flush=True)
+    c.check(ms and ms["request"] + ms["render"] < 50, "page 1: request + render under 50 ms", ms)
+    v = page_to(n, ">", "[100–199] of 200")
+    c.check(len(v["lines"]) == 100 and v["lines"][0] == "[100] = 1000" and v["lines"][-1] == "[199] = 1990",
+            "> : last page is [100]..[199]", (v["title"], v["lines"][:1], v["lines"][-1:]))
+    n.keys(">", settle=0.4)
+    c.check("Last page" in n.screen() and "[100–199]" in view(n)["title"], "> on the last page says so, stays")
+    v = page_to(n, "<", "[0–99] of 200")
+    c.check(v["lines"][0] == "[0] = 0", "< : back to page 1", v["lines"][:1])
+    n.keys("<", settle=0.4)
+    c.check("First page" in n.screen(), "< on page 1 says so")
+    n.keys("q", settle=0.3)
+    c.check(floats(n) == 0 and n.lua("return vim.bo.filetype") == "dapui_scopes", "q closes it, back in Variables")
+
+    # 150 structs: the last page has 50, values in the panel's `type {fields}` form.
+    v = open_view(n, "dapui_scopes", " items = ", "[0–99] of 150")
+    c.check(v["lines"][0].startswith('[0] = main.Item {ID: 0, Name: "item-0"'), "structs: [0] = main.Item {ID: 0, …}", v["lines"][:1])
+    ms = n.lua("return require('debugging.pages').last")
+    print(f"  timing: 100 structs request {ms['request']:.1f} ms, render {ms['render']:.1f} ms", flush=True)
+    c.check(ms and ms["request"] + ms["render"] < 50, "100 structs: request + render under 50 ms", ms)
+    v = page_to(n, ">", "[100–149] of 150")
+    c.check(len(v["lines"]) == 50 and v["lines"][-1].startswith('[149] = main.Item {ID: 149, Name: "item-149"'),
+            "structs: last page has [100]..[149]", (len(v["lines"]), v["lines"][-1:]))
+    n.keys("<Esc>", settle=0.3)
+    c.check(floats(n) == 0, "<Esc> closes it")
+
+    # Map of 100 scalar entries: one row per entry, every key once.
+    v = open_view(n, "dapui_scopes", " m = ", "[0–99] of 100")
+    got = {}
+    for l in v["lines"]:
+        k, _, val = l.partition(" = ")
+        got[k] = val
+    c.check(sorted(got) == sorted(str(i) for i in range(100)) and all(got[str(i)] == f'"v{i}"' for i in range(100)),
+            "map: 100 rows, every key with its value", v["lines"][:3])
+    n.keys("q", settle=0.3)
+    # Map with struct keys and values: two rows per entry, as in the panel.
+    v = open_view(n, "dapui_scopes", " mk = ", "[0–69] of 70")
+    pairs = all(v["lines"][2 * i].startswith(f"[key {i}] = ") and v["lines"][2 * i + 1].startswith(f"[val {i}] = ") for i in range(70))
+    c.check(len(v["lines"]) == 140 and pairs, "struct-keyed map: [key i] / [val i] rows", v["lines"][:2])
+    n.keys("q", settle=0.3)
+
+    v = open_view(n, "dapui_scopes", " small = ", "[0–2] of 3")
+    c.check(v["lines"] == ["[0] = 1", "[1] = 2", "[2] = 3"], "small slice: its 3 items", v)
+    n.keys("q", settle=0.3)
+    v = open_view(n, "dapui_scopes", " pi = ", "[0–99] of 200")
+    c.check(v["lines"][99] == "[99] = 990", "pointer to a slice opens through to it", (v["title"], v["lines"][-1:]))
+    n.keys("q", settle=0.3)
+
+    for pat, msg, label in [(" empty = ", "empty is empty", "empty slice"),
+                            (" name = ", "No items to page here: not a slice", "string"),
+                            ("Locals:", "No items to page here", "Locals: header")]:
+        panel_cursor(n, "dapui_scopes", pat)
+        n.keys("p", settle=0.6)
+        c.check(msg in n.screen() and floats(n) == 0, f"p on {label}: message, no float", n.screen()[-300:])
+
+    # Watches: a header row opens its expression's items.
+    n.lua("require('dapui').elements.watches.add('items')")
+    time.sleep(0.6)
+    v = open_view(n, "dapui_watches", "items", "items  [0–99] of 150")
+    c.check(v["lines"][0].startswith("[0] = main.Item"), "p on a watch header: its items", (v["title"], v["lines"][:1]))
+    n.keys("q", settle=0.3)
+
+    # Nothing else changed: the panel and inline text are what they were before paging.
+    c.check(panel_text(n, "dapui_scopes") == vars_before, "Variables panel text identical after paging")
+    c.check(inline_on(n, "/main.go", PAGES_BP) == inline_before, "inline values identical after paging",
+            (inline_before, inline_on(n, "/main.go", PAGES_BP)))
+    vt = n.lua("""local s=require('dap').session() local t=vim.uv.hrtime()
+      require('nvim-dap-virtual-text').refresh(s) return (vim.uv.hrtime()-t)/1e6""")
+    print(f"  timing: inline-values refresh {vt:.1f} ms", flush=True)
+    c.check(vt is not None and vt < 20, "inline-values refresh (runs on each page reply) under 20 ms", vt)
+
+    # A step closes it (the handles expire) and its listeners go with it.
+    open_view(n, "dapui_scopes", " ints = ", "of 200")
+    n.lua("vim.cmd.wincmd('p')")  # a human steps from the code window
+    n.keys("<leader>do", settle=0.3)
+    n.wait("local s=require('dap').session() return s and s.stopped_thread_id ~= nil", 20, "stopped after step")
+    time.sleep(0.5)
+    c.check(floats(n) == 0, "a step closes the viewer")
+    c.check(n.lua("local l=require('dap').listeners return l.before.next.debugging_pages == nil and l.before.continue.debugging_pages == nil and l.after.event_exited.debugging_pages == nil"),
+            "its dap listeners are removed")
+    # Session end closes it too.
+    open_view(n, "dapui_scopes", " ints = ", "of 200")
+    n.keys("<leader>dt", settle=0.3)
+    wait_no_session(n, 20)
+    time.sleep(0.5)
+    c.check(floats(n) == 0, "ending the session closes the viewer")
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+
 if __name__ == "__main__":
     rep = int(os.environ.get("REPEAT", "1"))
     only = sys.argv[1:] or None
