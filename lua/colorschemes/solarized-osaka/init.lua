@@ -831,7 +831,26 @@ return {
       -- Dimmed prose measured APCA Lc 54, below even the ~60 label target, and a
       -- doc is read word by word. The float's border already marks it as a
       -- separate surface, so dimming the text bought nothing.
-      hl.LspDocFloat = { fg = ui_color.text.primary, bg = c.bg_float }
+      --
+      -- 2026-12-17, by preference: hover prose moves to `body.base1` #adb7b7
+      -- from `ui.text.primary` #c8d0d0 (which code and `Normal` still use), so
+      -- the description sits one step below the signature above it. Code blocks
+      -- keep their own colours. Blink's doc (`BlinkCmpDoc`) uses the same value;
+      -- it is also what blink's doc ran before 2026-12-12.
+      --
+      --   candidates vs code #c8d0d0 (dE00) and APCA Lc on #171716:
+      --   brighter #b1bebf  5.2  Lc 62.7   lightness-only step, hard to see
+      --   base1    #adb7b7  6.6  Lc 58.9   CHOSEN
+      --   tinted   #a0b6b8  9.1  Lc 57.1   most visible, but tinted prose
+      --   tinted_high_chroma #96b8bb 11.4  only dE00 11.0 from member #77c5b9
+      hl.LspDocFloat = { fg = palette.variants.body.base1, bg = c.bg_float }
+      -- The `─` divider under the signature, in both doc popups. It is buffer
+      -- text in the hover float, so it gets this group from a window-local
+      -- match in config/keymaps.lua (style_doc_float); blink draws its own
+      -- divider with `BlinkCmpDocSeparator`, set beside `BlinkCmpDoc` below.
+      -- The gutter grey: a divider is structure, so it stays well below the
+      -- prose instead of drawing the eye like a line of text.
+      hl.LspDocSeparator = { fg = gutter_fg }
       -- FLOAT BORDERS, 2026-09-22, by preference. Both surfaces moved off the
       -- theme's `yellow700` (#664c00) to `c.cyan700` -- the faded end of the same
       -- cyan ramp the string green `cyan500` sits on, read by theme key rather
@@ -906,7 +925,12 @@ return {
       -- Completion doc: the same background and border as the menu beside it, so
       -- the pair reads as one popup. Was teal `bg_popup` with a `palette.type`
       -- border until 2026-10-29.
-      hl.BlinkCmpDoc = { fg = ui_color.text.primary, bg = c.bg }
+      -- Prose on `body.base1` and the divider on the gutter grey since 2026-12-17,
+      -- the same as the hover doc (`LspDocFloat`, reasons there), so both doc
+      -- popups read alike. Code blocks keep their own colours; the menu items
+      -- stay on `primary`.
+      hl.BlinkCmpDoc = { fg = palette.variants.body.base1, bg = c.bg }
+      hl.BlinkCmpDocSeparator = { fg = gutter_fg, bg = c.bg }
       hl.BlinkCmpDocBorder = { fg = c.base02, bg = c.bg }
 
       -- Snippet fields: no fill. Nvim links both to `Visual`, so the text typed

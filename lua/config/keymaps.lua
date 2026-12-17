@@ -74,6 +74,10 @@ local function style_doc_float(win)
     -- (`@markup.raw.markdown_inline`, solarized-osaka/init.lua).
     local add = "Normal:LspDocFloat,NormalFloat:LspDocFloat,FloatBorder:LspDocBorder,FloatTitle:LspDocTitle"
     vim.wo[win].winhighlight = (wh ~= "" and wh .. "," or "") .. add
+    -- The divider under the signature is plain `─` text (Nvim swaps the
+    -- markdown `---` for it), so it would take the prose colour. A window-local
+    -- match gives it its own group. Inside the guard, so one match per window.
+    vim.fn.matchadd("LspDocSeparator", [[^─\+$]], 10, -1, { window = win })
   end
 end
 
