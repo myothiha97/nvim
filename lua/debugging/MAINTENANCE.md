@@ -117,6 +117,9 @@ Others:
 - Gutter click: remove `require("debugging.mouse").setup()` in `plugins/core.lua`.
 - Breakpoint persistence: remove `require("debugging.breakpoints").setup()` there.
 - Watches auto-open / duplicate skip: remove the `watches.add` wrapper in `layout.lua`.
+- `]r` / `[r` (next / previous breakpoint): delete their two lines in `plugins/core.lua` keys.
+- `zM` (Collapse All) in Variables / Call Stack: delete its `if` in `tree_keys.lua` `M.setup`.
+- `Y` (Copy as Expression) in Variables / Watches: delete its keymap line in `copy.lua` `M.setup`.
 - Stop detaches from attached Go processes: empty `DETACH_ON_STOP` in `controls.lua`
   (Stop then kills them again).
 - `envFile` in launch.json: remove the `if config.envFile ~= nil` block in `delve.lua` `M.on_config`

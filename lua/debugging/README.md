@@ -27,9 +27,9 @@ Plan and research: `/mnt/project-files/go-debugger/go-debugger-gui-plan.md`
 | `mouse.lua` | Click the gutter (sign area or line number) to toggle a breakpoint without moving the cursor; fold cells still fold |
 | `menu.lua` | Right-click menu: debug entries for the clicked line, at most 5, chosen per state (stopped / breakpoint / test file); in test files also Run Test, Run File Tests, Show Test Output (not counted in the 5) |
 | `hover.lua` | While stopped, mouse hover shows the value of the hovered expression (called from `config/mouse-hover.lua`; LSP hover is the fallback) |
-| `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context); `K` there shows it in a float |
+| `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context); `K` there shows it in a float; `Y` copies the row as an expression |
 | `inline.lua` | While stopped, `K` on a code line shows its inline values in full in a float, or says the line has none (no session: LSP hover); the float `K` in Variables / Watches uses too |
-| `tree_keys.lua` | `h` / `l` in Variables, Call Stack, Watches and the Evaluate float, like the Snacks explorer |
+| `tree_keys.lua` | `h` / `l` in Variables, Call Stack, Watches and the Evaluate float, like the Snacks explorer; `zM` (Collapse All) in Variables and Call Stack |
 | `values.lua` | How a value reads in a panel row: type only where Delve's value carries it, `len:3, cap:8`, error messages, decimal integers, cut to fit (pure string functions) |
 | `variables.lua`, `watches.lua` | Variables and Watches rows, VS Code-style `name = type preview…`, one line each (replace dap-ui's row renderers) |
 | `highlights.lua` | Panel colours: dap-ui groups linked to theme roles (names teal, types and files dimmed, runtime frames dimmer), re-applied on `:colorscheme` |
@@ -82,6 +82,7 @@ height); the other signs keep the smaller dot:
 | `<leader>dB` | Clear breakpoints in this file |
 | `<leader>dX` | Clear all breakpoints in this project (incl. function breakpoints) |
 | `<leader>dm` / `dM` | Breakpoint list (current file / project) in a picker with preview; `<CR>` jumps |
+| `]r` / `[r` | Next / previous breakpoint across the project, in `<leader>dm`'s order (by file, then line; closed files and disabled breakpoints included). Wraps around; a count skips; `<C-o>` jumps back. From a panel it jumps in the code window |
 | `<leader>dn` / `dh` / `dL` | Condition / hit count / log message for the line's breakpoint (float; empty answer clears that field) |
 | `<leader>dF` | Toggle function breakpoint by name (saved) |
 | `<leader>dC` | Start (pick a config) / continue. LazyVim has this on `<leader>dc` |
@@ -112,7 +113,11 @@ Add to Watches) watches a variable, `y` (or right-click → Copy Value) copies
 the full value to the clipboard (Variables, Watches; `v`/`V` then `y` still
 yanks panel text), `K` shows the row's full value in a float (Variables,
 Watches; closes when the cursor moves, `K` twice enters it; a row with no
-value, such as `Locals:`, says so), `o` opens a frame,
+value, such as `Locals:`, says so), `Y` copies an expression for the row
+(Copy as Expression: Delve's `evaluateName`, e.g. `u.Tags[0]`; a watch header
+copies its own expression; Variables, Watches), `zM` folds everything but the
+top level (Variables: Locals / Globals stay open; Call Stack: the stopped
+goroutine stays open), `o` opens a frame,
 `t` toggles runtime-internal frames (Call Stack) or enables/disables (Breakpoints).
 In Call Stack, `K` or resting the mouse on a frame / goroutine row shows its
 full function name and `file:line` (the row cuts them); the float closes when
