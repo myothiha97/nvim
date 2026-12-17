@@ -15,11 +15,11 @@ Plan and research: `/mnt/project-files/go-debugger/go-debugger-gui-plan.md`
 |---|---|
 | `plugins/core.lua` | nvim-dap spec: keys, session listeners, Delve config hook, breakpoint restore at startup |
 | `plugins/ui.lua` | nvim-dap-ui spec (replaces LazyVim's open/close listeners) + inline values |
-| `plugins/go.lua` | mason-nvim-dap Delve handler (no duplicate Go configs) |
+| `plugins/go.lua` | mason-nvim-dap Delve handler (no duplicate Go configs); `Attach to remote dlv (host:port)` config provider |
 | `plugins/node.lua`, `node.lua` | Node/JS/TS: `npm script…` and `Attach to port 9229` configs (nvim-dap config provider) on top of LazyVim's js-debug setup; Debug Test via neotest |
 | `plugins/csharp.lua`, `csharp.lua` | C# / .NET: easy-dotnet.nvim (native arm64 netcoredbg, builds first, launchSettings.json profiles); `<leader>dC` entries that Restart / Run Again can repeat; Debug Test via its test keys |
 | `plugins/python.lua`, `python.lua` | Python: `Module… (python -m)` and `Django: runserver` configs on top of LazyVim's nvim-dap-python/debugpy; Debug Test via neotest |
-| `delve.lua` | Delve launch options, function breakpoints |
+| `delve.lua` | Delve launch options, function breakpoints, remote attach (`mode = "remote"` connects to a running dlv server) |
 | `breakpoints.lua` | Persistence per project: line (+condition/hit/log) and function breakpoints |
 | `prompts.lua` | Floating prompts for condition / hit count / log message; Esc cancels |
 | `controls.lua` | The control bar, built in full (no patching of dap-ui's string) |
@@ -214,7 +214,7 @@ palette (`highlights.lua`), not `Comment`.
 
 | Language | Adapter (installed by) | Start | Tests |
 |---|---|---|---|
-| Go | Delve (LazyVim `lang.go`) | `<leader>dC` → Debug / Debug Package / Attach | right-click Debug Test, `<leader>td` |
+| Go | Delve (LazyVim `lang.go`) | `<leader>dC` → Debug / Debug Package / Attach / Attach to remote dlv (host:port) | right-click Debug Test, `<leader>td` |
 | Node / JS / TS | js-debug (LazyVim `lang.typescript`) | `<leader>dC` → npm script… (e.g. `dev`), Launch file (scripts; TS via `tsx`, `npm i -g tsx`), Attach, Attach to port 9229 | vitest + jest via neotest: right-click Debug Test, `<leader>td` |
 | Python | debugpy (LazyVim `lang.python`; interpreter from `<leader>cv` venv, else ./venv / ./.venv) | `<leader>dC` → file, file:args, Module… (`uvicorn main:app`, `flask run`), Django: runserver, attach | pytest via neotest: right-click Debug Test, `<leader>td`; `<leader>dPt` / `dPc` method / class |
 | C# / .NET | netcoredbg bundled with easy-dotnet's server (`dotnet tool install -g EasyDotnet`, done on first use) | `<leader>dC` → Debug startup project, Debug project… (pick project + launch profile), Attach to .NET process… | xUnit / NUnit / MSTest: right-click Debug Test, `<leader>td` (easy-dotnet's in-file test keys) |
@@ -227,6 +227,9 @@ only, because its sessions attach to a one-off debug server).
 
 Stop on an attached Go process detaches and leaves it running, as GoLand / VS
 Code do ("Detached: process N keeps running"); Run Again re-attaches to it.
+Stop on a remote dlv server (local headless or Docker, MAINTENANCE.md §2) first
+clears this session's breakpoints on the server and resumes the program, then
+detaches; the dlv server stays up for the next attach (needs `--accept-multiclient`).
 Node's js-debug detaches by itself. Other languages keep nvim-dap's default
 Stop. Launch sessions always end the program.
 

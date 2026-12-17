@@ -131,8 +131,138 @@ local function apply_env_file(config)
   return config
 end
 
+-- Remote attach: connect to a dlv server that is already running, e.g.
+--   dlv debug --headless --listen=:2345 --accept-multiclient --api-version=2
+-- on this machine, or the same inside a Docker container with the port
+-- published. A config with `request = "attach"` and `mode = "remote"` (VS Code's
+-- shape, from launch.json or the <leader>dC entry below) connects straight to
+-- `host:port` (defaults 127.0.0.1:2345, as in vscode-go).
+-- nvim-dap-go's adapter always STARTS a new local `dlv dap` (on that port when
+-- one is given), which is a server with no program: Delve then answers "Failed
+-- to attach: no debugger found", or the port is already taken by the real one.
+-- So the adapter is wrapped, once, the first time a remote config starts; every
+-- other Go config still goes to nvim-dap-go's adapter unchanged.
+-- Docker: the paths inside the container differ, so put a launch.json config
+-- with `substitutePath` (MAINTENANCE.md §2); Delve maps the paths itself.
+-- Stop resumes the program and clears its breakpoints before detaching
+-- (controls.lua `RELEASE_REMOTE`).
+-- Rollback: set to false (remote configs then go to nvim-dap-go again and the
+-- <leader>dC entry is gone).
+M.remote_attach = true
+
+local function is_remote(config)
+  return config.request == "attach" and config.mode == "remote"
+end
+
+local remote_adapters = {} -- config type -> our wrapper, so it wraps only once
+
+local function route_remote(adapter_type)
+  local dap = require("dap")
+  local adapter = dap.adapters[adapter_type]
+  if adapter == nil or adapter == remote_adapters[adapter_type] then
+    return
+  end
+  local function wrapper(callback, config)
+    if is_remote(config) then
+      -- max_retries: nvim-dap retries a refused connect every 250 ms, 14 times by
+      -- default, to wait for a dlv IT just spawned. A remote server is already
+      -- up, so a wrong port fails after about a second instead of 3.5.
+      callback({
+        type = "server",
+        host = config.host or "127.0.0.1",
+        port = tonumber(config.port) or 2345,
+        options = { max_retries = 4 },
+      })
+    elseif type(adapter) == "function" then
+      adapter(callback, config)
+    else
+      callback(adapter)
+    end
+  end
+  remote_adapters[adapter_type] = wrapper
+  dap.adapters[adapter_type] = wrapper
+end
+
+-- `host:port`, `:port` or `port` -> host, port. nil when it does not parse.
+function M.parse_address(text)
+  local host, port = text:match("^%[?([^%]]*)%]?:(%d+)$")
+  if not host then
+    port = text:match("^(%d+)$")
+    host = ""
+  end
+  port = tonumber(port)
+  if not port or port < 1 or port > 65535 then
+    return nil
+  end
+  return host ~= "" and host or "127.0.0.1", port
+end
+
+local last_address = "127.0.0.1:2345"
+
+-- One prompt feeding two config fields (`host`, `port`); same pattern as
+-- python.lua's module prompt. nvim-dap resolves function-valued fields when the
+-- configuration starts, in no fixed order, so whichever comes first asks and
+-- both read the answer. Esc or an empty answer aborts the run. An address that
+-- does not parse asks again with a hint (an error message on top of nvim-dap's
+-- "Run aborted" would make a two-line hit-enter prompt).
+local function address_prompt()
+  local address ---@type {host: string, port: integer}|false|nil nil = not asked yet
+  local function field(key)
+    return function()
+      local function value()
+        return address and address[key] or require("dap").ABORT
+      end
+      if address ~= nil then
+        return value()
+      end
+      return coroutine.create(function(dap_co)
+        local function ask(prompt, default)
+          vim.ui.input({ prompt = prompt, default = default }, function(input)
+            input = input and vim.trim(input) or ""
+            local host, port = M.parse_address(input)
+            if input ~= "" and not host then
+              return ask("Not an address, use host:port (e.g. 127.0.0.1:2345): ", input)
+            end
+            if host then
+              address = { host = host, port = port }
+              last_address = input
+            else
+              address = false
+            end
+            coroutine.resume(dap_co, value())
+          end)
+        end
+        ask("dlv server (host:port): ", last_address)
+      end)
+    end
+  end
+  return field("host"), field("port")
+end
+
+-- <leader>dC entries for Go buffers (nvim-dap config provider, plugins/go.lua).
+-- Cost: runs only when <leader>dC lists configurations.
+function M.configs(bufnr)
+  if not M.remote_attach or vim.bo[bufnr].filetype ~= "go" then
+    return {}
+  end
+  local host, port = address_prompt()
+  return {
+    {
+      type = "go",
+      request = "attach",
+      mode = "remote",
+      name = "Attach to remote dlv (host:port)",
+      host = host,
+      port = port,
+    },
+  }
+end
+
 function M.on_config(config)
   if config.type == "go" or config.type == "delve" then
+    if M.remote_attach and is_remote(config) then
+      route_remote(config.type)
+    end
     local package_dir = test_file_package(config)
     if package_dir then
       config = vim.tbl_extend("force", config, { program = package_dir, mode = "test" })

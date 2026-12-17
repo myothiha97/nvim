@@ -57,6 +57,29 @@ every launch. If it is missing, the launch stops with "envFile not found or
 unreadable: <path>", as in VS Code. Delve has no such option, so `delve.lua` reads
 it (`apply_env_file`).
 
+A program running under a headless dlv (on this machine or in Docker): start it
+with `dlv debug ./cmd/server --headless --listen=:2345 --accept-multiclient --api-version=2`
+(in Docker publish the port, `-p 2345:2345`, and run dlv with `--listen=0.0.0.0:2345`).
+Then `<leader>dC` → `Attach to remote dlv (host:port)` asks for the address; it
+works as is when the server sees the same file paths. For Docker, where the
+source sits at another path, add a config with `substitutePath` (`from` = your
+side, `to` = the container's side):
+
+```json
+{
+  "name": "Server (Docker)",
+  "type": "go",
+  "request": "attach",
+  "mode": "remote",
+  "host": "127.0.0.1",
+  "port": 2345,
+  "substitutePath": [{ "from": "${workspaceFolder}", "to": "/app" }]
+}
+```
+
+Stop clears your breakpoints on the server, resumes the program and detaches.
+Without `--accept-multiclient`, Delve ends the program and the server on Stop.
+
 ## 3. Too many goroutines in Call Stack
 
 Per project, add to that launch.json configuration:
@@ -123,6 +146,10 @@ Others:
 - `p` (All Items viewer) in Variables / Watches: delete its keymap line in `copy.lua` `M.setup`.
 - Stop detaches from attached Go processes: empty `DETACH_ON_STOP` in `controls.lua`
   (Stop then kills them again).
+- Remote attach (`mode = "remote"` configs, `Attach to remote dlv` entry): set `M.remote_attach = false`
+  in `delve.lua` (remote configs then go to nvim-dap-go's adapter again, which cannot reach them).
+- Stop on a remote dlv clears breakpoints and resumes first: empty `RELEASE_REMOTE` in `controls.lua`
+  (Stop then only detaches; the program stays halted with its breakpoints, as Delve leaves it).
 - `envFile` in launch.json: remove the `if config.envFile ~= nil` block in `delve.lua` `M.on_config`
   (Delve then ignores the key and the program starts without the file's variables).
 

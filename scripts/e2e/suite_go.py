@@ -2002,6 +2002,304 @@ def _(c):
     bad, _ = errors_in_messages(n)
     c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
 
+# ---------------------------------------------------------------- gap 5 remote attach (2026-12-17)
+REMOTEAPP = os.path.realpath(FX) + "/goremote"  # the client's checkout (real path: see ENVAPP)
+REMOTESRV = os.path.realpath(FX) + "/goremote-srv"  # the same source at another path, as in a container
+
+
+def free_port():
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def start_dlv(cwd, port, ticks, multi=True):
+    """A headless dlv started outside Neovim (orphaned like make_loopapp's program). Waits until it listens."""
+    import subprocess
+    log = f"{cwd}/dlv-{port}.log"
+    flags = "--accept-multiclient " if multi else ""
+    subprocess.run(["sh", "-c", f"dlv debug --headless --listen=127.0.0.1:{port} {flags}--api-version=2 . -- '{ticks}' >'{log}' 2>&1 &"],
+                   cwd=cwd, check=True)
+    t0 = time.time()
+    while time.time() - t0 < 60:
+        if "listening at" in (open(log).read() if os.path.exists(log) else ""):
+            return
+        time.sleep(0.2)
+    raise RuntimeError("dlv did not start: " + (open(log).read() if os.path.exists(log) else "no log"))
+
+
+def dlv_alive(port):
+    import subprocess
+    return subprocess.run(["pgrep", "-f", f"listen=127.0.0.1:{port}"], capture_output=True).returncode == 0
+
+
+def stop_dlv(port):
+    import subprocess
+    subprocess.run(["pkill", "-9", "-f", f"listen=127.0.0.1:{port}"])
+    for tf in (REMOTEAPP, REMOTESRV):
+        for f in os.listdir(tf) if os.path.isdir(tf) else []:
+            if f.endswith(".ticks.pid"):
+                try:
+                    os.kill(int(open(f"{tf}/{f}").read()), 9)
+                except (OSError, ValueError):
+                    pass
+
+
+def make_remoteapp(port_sub, port_single):
+    import shutil, subprocess
+    for d in (REMOTEAPP, REMOTESRV):
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d)
+        with open(d + "/go.mod", "w") as f:
+            f.write("module example.com/goremote\n\ngo 1.25\n")
+        with open(d + "/main.go", "w") as f:
+            f.write(LOOP_MAIN)
+    os.makedirs(REMOTEAPP + "/.vscode")
+    launch = {"version": "0.2.0", "configurations": [
+        {"name": "remotesub", "type": "go", "request": "attach", "mode": "remote", "host": "127.0.0.1", "port": port_sub,
+         "substitutePath": [{"from": "${workspaceFolder}", "to": REMOTESRV}]},
+        {"name": "remotenosub", "type": "go", "request": "attach", "mode": "remote", "host": "127.0.0.1", "port": port_sub},
+        {"name": "remotesingle", "type": "go", "request": "attach", "mode": "remote", "port": port_single},
+        {"name": "runloop", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}",
+         "args": [REMOTEAPP + "/launched.ticks"]},
+    ]}
+    with open(REMOTEAPP + "/.vscode/launch.json", "w") as f:
+        json.dump(launch, f, indent=2)
+    with open(REMOTEAPP + "/.gitignore", "w") as f:
+        f.write("*.ticks\n*.pid\n*.log\n__debug_bin*\n")
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=REMOTEAPP, check=True)
+
+
+def prompt_address(n, text):
+    pick_config(n, "Attach to remote")
+    n.wait_screen(r"dlv server", 10, "address prompt")
+    n.keys("<C-u>" + text + "<CR>", settle=0.3)
+
+
+def bps(n):
+    return n.lua("local out = 0 for _, l in pairs(require('dap.breakpoints').get()) do out = out + #l end return out")
+
+
+@test("go/remote-attach")
+def _(c):
+    port_a, port_b, port_c, closed = free_port(), free_port(), free_port(), free_port()
+    make_remoteapp(port_b, port_c)
+    a_ticks, b_ticks, c_ticks = REMOTEAPP + "/a.ticks", REMOTESRV + "/b.ticks", REMOTEAPP + "/c.ticks"
+    try:
+        start_dlv(REMOTEAPP, port_a, a_ticks)  # same paths as the client: the prompt entry
+        clean_bp_store()
+        c.n = n = open_nvim(REMOTEAPP, ["main.go"])
+        n.keys(":10<CR><BP>")
+
+        # The <leader>dC entry asks for host:port, default 127.0.0.1:2345.
+        pick_config(n, "Attach to remote")
+        n.wait_screen(r"dlv server", 10, "address prompt")
+        c.shot("remote_prompt")
+        c.check("127.0.0.1:2345" in n.screen(), "the prompt offers 127.0.0.1:2345 by default", n.screen()[-400:])
+        n.keys(f"<C-u>127.0.0.1:{port_a}<CR>", settle=0.3)
+        wait_stopped(n, line=10, fn="tick")
+        c.shot("remote_stopped")
+        cfg = n.lua("local c = require('dap').session().config return { c.host, c.port, c.mode }")
+        c.check(cfg == ["127.0.0.1", port_a, "remote"], "it attaches to the server at that address", cfg)
+        ad = n.lua("local a = require('dap').session().adapter return { a.type, a.executable == nil, a.port }")
+        c.check(ad == ["server", True, port_a], "it connects straight to the server: no local dlv is started", ad)
+        c.check(" i = " in scopes(n), "Variables show the remote program's locals", scopes(n)[:300])
+        c.check(not keeps_ticking(a_ticks), "the program is halted at the breakpoint")
+
+        # Stop: clear the breakpoint on the server, resume, detach. The server stays up.
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(0.8)
+        msgs = n.messages()
+        c.check(f"Detached from 127.0.0.1:{port_a}: the program keeps running" in msgs, "Stop says it detached and the program keeps running", msgs[-300:])
+        c.check(keeps_ticking(a_ticks), "the program was resumed, not left halted")
+        c.check(dlv_alive(port_a), "the dlv server is still up for the next attach")
+        c.check(bps(n) == 1, "the gutter breakpoint is kept in Neovim")
+
+        # Run Again with no breakpoints: the server must not stop at the old one.
+        n.keys(":10<CR><BP>")
+        c.check(bps(n) == 0, "breakpoint removed locally")
+        n.keys("<leader>dl")
+        n.wait("return require('dap').session() ~= nil", 15, "re-attached")
+        time.sleep(2.5)
+        stopped = n.lua("local s = require('dap').session() return s and s.stopped_thread_id ~= nil")
+        c.check(stopped is False, "Run Again re-attaches without a prompt and the old breakpoint is gone from the server")
+        c.check(keeps_ticking(a_ticks), "the program runs while attached")
+        # Stop while running (no breakpoint hit).
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(0.8)
+        c.check(keeps_ticking(a_ticks) and dlv_alive(port_a), "Stop while running detaches; program and server keep running")
+
+        # The prompt remembers the last address; Esc cancels quietly.
+        pick_config(n, "Attach to remote")
+        n.wait_screen(r"dlv server", 10, "address prompt")
+        c.check(f"127.0.0.1:{port_a}" in n.screen(), "the prompt now offers the last address", n.screen()[-400:])
+        n.keys("<Esc>", settle=0.3)
+        n.keys("<Esc>", settle=0.5)
+        c.check(n.lua("return require('dap').session() == nil"), "Esc at the prompt starts nothing")
+        # Wrong input: asked again with a hint; then a valid one attaches.
+        prompt_address(n, "nonsense")
+        scr = n.wait_screen(r"Not an address", 5, "re-prompt")
+        c.check("nonsense" in scr and "Press ENTER" not in scr, "a bad address re-opens the prompt with a hint, no hit-enter", scr[-400:])
+        c.check(n.lua("return require('dap').session() == nil"), "a bad address starts nothing")
+        n.keys(f"<C-u>127.0.0.1:{port_a}<CR>", settle=0.3)
+        n.wait("return require('dap').session() ~= nil", 15, "attached after the retry")
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        # Nothing listening: nvim-dap's connect error, no session, no Lua error.
+        prompt_address(n, f"127.0.0.1:{closed}")
+        t0 = time.time()
+        scr = n.wait_screen(r"Couldn't connect", 10, "connect error")
+        c.note(f"closed port failed after {time.time() - t0:.2f}s")
+        c.check(time.time() - t0 < 2.5, "a closed port fails within ~1 s (no 3.5 s retry loop)", f"{time.time() - t0:.1f}s")
+        c.shot("remote_refused")
+        if "Press ENTER" in scr:
+            n.keys("<CR>", settle=0.4)
+        c.check(n.lua("return require('dap').session() == nil"), "a closed port leaves no session")
+        c.check(str(closed) in scr or str(closed) in n.messages(), "the connect error names the address", scr[-400:])
+
+        # launch.json remote config with substitutePath: the server runs the source from another path.
+        start_dlv(REMOTESRV, port_b, b_ticks)
+        n.keys(":10<CR><BP>")
+        pick_config(n, "remotenosub")
+        n.wait("return require('dap').session() ~= nil", 15, "attached without substitutePath")
+        time.sleep(2.5)
+        c.check(n.lua("local s = require('dap').session() return s and s.stopped_thread_id == nil"),
+                "control: without substitutePath the client's breakpoint path is unknown to the server (no stop)")
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        pick_config(n, "remotesub")
+        wait_stopped(n, line=10, fn="tick")
+        cur = n.lua("return vim.api.nvim_buf_get_name(0)")
+        c.check(cur == REMOTEAPP + "/main.go", "with substitutePath it stops and shows the CLIENT's file", cur)
+        frame = n.lua("return require('dap').session().current_frame.source.path")
+        c.check(frame == REMOTEAPP + "/main.go", "the frame path is mapped back to the client", frame)
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(0.8)
+        c.check(keeps_ticking(b_ticks) and dlv_alive(port_b), "Stop on the mapped server resumes and keeps it up")
+
+        # A server without --accept-multiclient: Delve ends it on disconnect; the message says so.
+        start_dlv(REMOTEAPP, port_c, c_ticks, multi=False)
+        pick_config(n, "remotesingle")
+        wait_stopped(n, line=10, fn="tick")
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(1.0)
+        msgs = n.messages()
+        c.check("the dlv server has ended (it was started without --accept-multiclient)" in msgs,
+                "single-client server: the message says the server ended", msgs[-300:])
+        c.check(not dlv_alive(port_c), "the single-client server did end")
+
+        # Regression: a launch config through the (now wrapped) adapter still launches and Stop kills it.
+        pick_config(n, "runloop")
+        wait_stopped(n, line=10, fn="tick")
+        lpid = int(open(REMOTEAPP + "/launched.ticks.pid").read())
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        t0 = time.time()
+        while alive(lpid) and time.time() - t0 < 5:
+            time.sleep(0.2)
+        c.check(not alive(lpid), "a launch config still starts its own dlv and Stop still ends it")
+        bad, _ = errors_in_messages(n)
+        c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+    finally:
+        for p in (port_a, port_b, port_c):
+            stop_dlv(p)
+
+DOCKAPP = os.path.realpath(FX) + "/goremote-docker"  # bind-mounted into the container at /app
+DOCK_IMAGE = "nvim-e2e-dlv:1"  # golang:1.25 + dlv v1.27.2 (see the note in the test)
+
+
+def docker_ready():
+    import subprocess
+    ok = subprocess.run(["docker", "info"], capture_output=True).returncode == 0
+    # `image ls`, not `image inspect`: Docker Desktop 28 answered "No such image" to inspect on the
+    # short name while `ls` and `run` found it.
+    return ok and subprocess.run(["docker", "image", "ls", "-q", DOCK_IMAGE], capture_output=True, text=True).stdout.strip() != ""
+
+
+@test("go/remote-attach-docker")
+def _(c):
+    """A dlv server in a Linux container, source bind-mounted at /app: launch.json + substitutePath.
+    Needs Docker running and the image: FROM golang:1.25 / RUN go install github.com/go-delve/delve/cmd/dlv@v1.27.2.
+    Without them the test records a note and checks nothing."""
+    import shutil, subprocess
+    if not docker_ready():
+        c.note("skipped: Docker not running or image " + DOCK_IMAGE + " missing")
+        return
+    port = free_port()
+    name = f"nvim-e2e-dlv-{port}"
+    shutil.rmtree(DOCKAPP, ignore_errors=True)
+    os.makedirs(DOCKAPP + "/.vscode")
+    with open(DOCKAPP + "/go.mod", "w") as f:
+        f.write("module example.com/goremote\n\ngo 1.25\n")
+    with open(DOCKAPP + "/main.go", "w") as f:
+        f.write(LOOP_MAIN)
+    with open(DOCKAPP + "/.vscode/launch.json", "w") as f:
+        json.dump({"version": "0.2.0", "configurations": [
+            {"name": "dockercfg", "type": "go", "request": "attach", "mode": "remote", "host": "127.0.0.1", "port": port,
+             "substitutePath": [{"from": "${workspaceFolder}", "to": "/app"}]}]}, f, indent=2)
+    with open(DOCKAPP + "/.gitignore", "w") as f:
+        f.write("*.ticks\n*.pid\n__debug_bin*\n")
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=DOCKAPP, check=True)
+    d_ticks = DOCKAPP + "/d.ticks"
+    try:
+        subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "--cap-add=SYS_PTRACE", "--security-opt", "seccomp=unconfined",
+                        "-p", f"127.0.0.1:{port}:2345", "-v", f"{DOCKAPP}:/app", DOCK_IMAGE,
+                        "dlv", "debug", "--headless", "--listen=0.0.0.0:2345", "--accept-multiclient", "--api-version=2",
+                        ".", "--", "/app/d.ticks"], check=True, capture_output=True)
+        t0 = time.time()
+        while "listening at" not in subprocess.run(["docker", "logs", name], capture_output=True, text=True).stdout + \
+                subprocess.run(["docker", "logs", name], capture_output=True, text=True).stderr:
+            if time.time() - t0 > 120:
+                raise RuntimeError("dlv in the container did not start")
+            time.sleep(0.5)
+        clean_bp_store()
+        c.n = n = open_nvim(DOCKAPP, ["main.go"])
+        n.keys(":10<CR><BP>")
+        pick_config(n, "dockercfg")
+        wait_stopped(n, line=10, fn="tick")
+        c.shot("docker_stopped")
+        frame = n.lua("return require('dap').session().current_frame.source.path")
+        c.check(frame == DOCKAPP + "/main.go", "the container's /app/main.go is mapped to the local file", frame)
+        c.check(n.lua("return vim.api.nvim_buf_get_name(0)") == DOCKAPP + "/main.go", "the editor shows the local file")
+        i1 = n.lua("local s = require('dap').session() local r for _, v in pairs(s.current_frame.scopes or {}) do for _, x in ipairs(v.variables or {}) do if x.name == 'i' then r = x.value end end end return r")
+        c.check(" i = " in scopes(n), "Variables show the container program's locals", scopes(n)[:300])
+        # Continue: the breakpoint (set through the mapped path) is hit again with the next i.
+        n.keys("<leader>dC", settle=0.3)
+        n.wait("local s=require('dap').session() return s and s.stopped_thread_id ~= nil and s.current_frame and s.current_frame.line == 10 and true or false", 20, "stopped again")
+        time.sleep(0.6)
+        i2 = n.lua("local s = require('dap').session() local r for _, v in pairs(s.current_frame.scopes or {}) do for _, x in ipairs(v.variables or {}) do if x.name == 'i' then r = x.value end end end return r")
+        c.check(i1 is not None and i2 is not None and i1 != i2, "Continue stops at the breakpoint again with the next value", [i1, i2])
+        # Stop: breakpoints cleared in the container, program resumed, dlv stays up.
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(1.0)
+        msgs = n.messages()
+        c.check(f"Detached from 127.0.0.1:{port}: the program keeps running" in msgs, "Stop detaches with the keeps-running message", msgs[-300:])
+        c.check(keeps_ticking(d_ticks), "the container program keeps running")
+        up = subprocess.run(["docker", "ps", "-q", "-f", f"name={name}"], capture_output=True, text=True).stdout.strip()
+        c.check(bool(up), "the container (and its dlv) is still up")
+        # Re-attach with no breakpoint: the container's dlv no longer has the old one.
+        n.keys(":10<CR><BP>")
+        n.keys("<leader>dl")
+        n.wait("return require('dap').session() ~= nil", 15, "re-attached")
+        time.sleep(2.5)
+        c.check(n.lua("local s = require('dap').session() return s ~= nil and s.stopped_thread_id == nil"), "re-attach does not stop at the old breakpoint")
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        bad, _ = errors_in_messages(n)
+        c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+
 if __name__ == "__main__":
     rep = int(os.environ.get("REPEAT", "1"))
     only = sys.argv[1:] or None
