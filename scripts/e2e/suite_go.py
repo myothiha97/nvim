@@ -2511,6 +2511,166 @@ def _(c):
     bad, _ = errors_in_messages(n)
     c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
 
+# ---------------------------------------------------------------- gap 8 goroutine filter (2026-12-17)
+GFAPP = os.path.realpath(FX) + "/gofilter"  # real path: see ENVAPP
+GF_MAIN = """package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func worker(id int, ch chan int) {
+	<-ch
+	fmt.Println("worker", id)
+}
+
+func poller() {
+	for {
+		time.Sleep(time.Hour)
+	}
+}
+
+func main() {
+	ch := make(chan int)
+	for i := 0; i < 3; i++ {
+		go worker(i, ch)
+	}
+	for i := 0; i < 2; i++ {
+		go poller()
+	}
+	time.Sleep(200 * time.Millisecond)
+	fmt.Println("ready") // bp
+	close(ch)
+	time.Sleep(100 * time.Millisecond)
+}
+"""
+GF_BP = [i + 1 for i, l in enumerate(GF_MAIN.splitlines()) if l.endswith("// bp")][0]
+
+
+def make_gfapp():
+    import shutil, subprocess
+    shutil.rmtree(GFAPP, ignore_errors=True)
+    os.makedirs(GFAPP + "/.vscode")
+    with open(GFAPP + "/go.mod", "w") as f:
+        f.write("module example.com/gofilter\n\ngo 1.25\n")
+    with open(GFAPP + "/main.go", "w") as f:
+        f.write(GF_MAIN)
+    with open(GFAPP + "/.vscode/launch.json", "w") as f:
+        json.dump({"version": "0.2.0", "configurations": [
+            {"name": "gfapp", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}"}]}, f, indent=2)
+    with open(GFAPP + "/.gitignore", "w") as f:
+        f.write("__debug_bin*\n")
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=GFAPP, check=True)
+
+
+def goroutine_rows(n):
+    return [l for l in panel_text(n, "dapui_stacks").splitlines() if re.search(r"goroutine\s+\d+", l, re.I)]
+
+
+def stacks_winbar(n):
+    return n.lua("for _, w in ipairs(vim.api.nvim_list_wins()) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == 'dapui_stacks' then return vim.wo[w].winbar end end return ''") or ""
+
+
+def fresh_rows(n):
+    """Goroutine rows after asking Delve again (nvim-dap's update_threads) and redrawing the panel:
+    what Delve really filters, not what the panel last drew."""
+    n.lua("local s = require('dap').session() s.dirty.threads = true s:update_threads(function() require('dapui').update_render({}) end)")
+    time.sleep(1.0)
+    names = n.lua("local s = require('dap').session() local out = {} for _, t in pairs(s.threads) do out[#out + 1] = t.name end return out")
+    return goroutine_rows(n), names
+
+
+def filter_to(n, text):
+    panel_cursor(n, "dapui_stacks", "oroutine")
+    n.keys("f", settle=0.2)
+    n.wait_screen(r"Goroutine filter", 5, "filter prompt")
+    n.keys("<C-u>" + text + "<CR>", settle=0.3)
+    time.sleep(1.2)
+
+
+@test("go/goroutine-filter")
+def _(c):
+    make_gfapp()
+    clean_bp_store()
+    c.n = n = open_nvim(GFAPP, ["main.go"])
+    n.keys(f":{GF_BP}<CR><BP>")
+    pick_config(n, "gfapp")
+    wait_stopped(n, line=GF_BP)
+    time.sleep(0.8)
+    maps = n.lua("""local out = {} for _, b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype == 'dapui_stacks' then
+      for _, m in ipairs(vim.api.nvim_buf_get_keymap(b, 'n')) do if m.lhs == 'f' or m.lhs == 'F' then out[m.lhs] = m.desc end end end end
+      out.global_f = vim.fn.maparg('f', 'n') out.global_F = vim.fn.maparg('F', 'n') return out""")
+    c.check(maps.get("f") == "Filter goroutines" and maps.get("F") == "Clear goroutine filter", "f / F are Call Stack keys", maps)
+    c.check(maps.get("global_f") == "" and maps.get("global_F") == "", "global f / F untouched", maps)
+    all_rows = goroutine_rows(n)
+    c.check(len(all_rows) >= 6, "unfiltered Call Stack lists every goroutine", all_rows)
+    hint = stacks_winbar(n)
+
+    filter_to(n, "worker")
+    c.shot("filter_worker")
+    rows = goroutine_rows(n)
+    c.check(len(rows) == 3 and all("worker" in r for r in rows), "plain text keeps the 3 goroutines started by worker", rows)
+    msgs = n.messages()
+    c.check("Goroutines: 3 shown (-with startloc worker)" in msgs, "a message gives the count and the Delve filter", msgs[-300:])
+    wb = stacks_winbar(n)
+    c.check("filter: worker · stopped hidden" in wb, "the title shows the filter and that the stopped goroutine is hidden", wb)
+
+    # Stepping with a filter on: still follows the stopped goroutine.
+    n.keys("<leader>do", settle=0.3)
+    wait_stopped(n, line=GF_BP + 1)
+    c.check(len(goroutine_rows(n)) == 3, "the filter stays across a step", goroutine_rows(n))
+    c.check(n.lua("return require('dap').session().current_frame.name") == "main.main", "stepping still follows main")
+
+    filter_to(n, "poller")
+    c.check(len(goroutine_rows(n)) == 2, "another filter: the 2 pollers", goroutine_rows(n))
+    # No match: reported, previous filter kept.
+    filter_to(n, "-with userloc zz_nomatch")
+    c.check('"-with userloc zz_nomatch": no goroutine matches' in n.messages(), "no match is reported", n.messages()[-300:])
+    rows, names = fresh_rows(n)
+    c.check(len(rows) == 2 and len(names) == 2 and "filter: poller" in stacks_winbar(n), "and the previous filter stays (in Delve too)", (rows, names, stacks_winbar(n)))
+    c.check(not any("Dummy" in r for r in panel_text(n, "dapui_stacks").splitlines()), "Delve's 'Dummy' placeholder never shows")
+    # Bad syntax: Delve's error is reported, previous filter kept.
+    filter_to(n, "-bogus x")
+    c.check("wrong argument" in n.messages(), "a filter Delve cannot parse is reported with its error", n.messages()[-300:])
+    rows, names = fresh_rows(n)
+    c.check(len(rows) == 2 and len(names) == 2, "and the previous filter stays (in Delve too)", (rows, names))
+    # Esc in the prompt changes nothing.
+    panel_cursor(n, "dapui_stacks", "oroutine")
+    n.keys("f", settle=0.2)
+    n.wait_screen(r"Goroutine filter", 5, "filter prompt")
+    n.keys("<Esc>", settle=0.3)
+    n.keys("<Esc>", settle=0.5)
+    c.check(len(goroutine_rows(n)) == 2, "Esc keeps the filter", goroutine_rows(n))
+    # F clears.
+    panel_cursor(n, "dapui_stacks", "oroutine")
+    n.keys("F", settle=0.3)
+    time.sleep(1.2)
+    c.check(len(goroutine_rows(n)) == len(all_rows), "F lists every goroutine again", goroutine_rows(n))
+    c.check(stacks_winbar(n) == hint, "and the title is back to the hint", stacks_winbar(n))
+    c.check("Goroutine filter cleared" in n.messages(), "F says so")
+
+    # A filter ends with the session.
+    filter_to(n, "worker")
+    n.keys("<leader>dC", settle=0.3)
+    wait_no_session(n, 30)
+    time.sleep(0.5)
+    c.check("filter:" not in stacks_winbar(n), "the title note goes with the session", stacks_winbar(n))
+    c.check(n.lua("return require('debugging.goroutine_filter').current()") == "", "no filter kept")
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    pick_config(n, "gfapp")
+    wait_stopped(n, line=GF_BP)
+    time.sleep(0.8)
+    c.check(len(goroutine_rows(n)) == len(all_rows), "a new session starts unfiltered", goroutine_rows(n))
+    n.keys("<leader>dt")
+    wait_no_session(n, 20)
+    n.lua("require('debugging.goroutine_filter').prompt()")
+    time.sleep(0.3)
+    c.check("Goroutine filter: needs a Go debug session" in n.messages(), "f without a session says so")
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+
 if __name__ == "__main__":
     rep = int(os.environ.get("REPEAT", "1"))
     only = sys.argv[1:] or None

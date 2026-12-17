@@ -82,6 +82,15 @@ Without `--accept-multiclient`, Delve ends the program and the server on Stop.
 
 ## 3. Too many goroutines in Call Stack
 
+During a session: `f` in Call Stack filters (`goroutine_filter.lua`). Plain text
+keeps the goroutines STARTED by a matching function (`worker` =
+`-with startloc worker`); Delve syntax passes through (`-with userloc handler`,
+`-with label k=v`, `-without user`, ...; several combine). `F` clears it. The
+title shows the filter while set, and says "stopped hidden" when the stopped
+goroutine does not match (Delve then leaves it out; stepping still follows it).
+A filter that matches nothing, or that Delve cannot parse, is reported and the
+previous one stays. Session only.
+
 Per project, add to that launch.json configuration:
 `"goroutineFilters": "-with userloc main"` (only goroutines running your code).
 Live, in the REPL: `dlv config goroutineFilters -with userloc main`.
@@ -152,6 +161,7 @@ Others:
 - `p` (All Items viewer) in Variables / Watches: delete its keymap line in `copy.lua` `M.setup`.
 - `b` (Break on Value Change) in Variables / Watches: delete its keymap line in `copy.lua` `M.setup`
   and the "Break on Value Change" item in `menu.lua`.
+- `f` / `F` (goroutine filter) in Call Stack: delete their two keymap lines in `stacks.lua` `M.setup`.
 - Stop detaches from attached Go processes: empty `DETACH_ON_STOP` in `controls.lua`
   (Stop then kills them again).
 - Remote attach (`mode = "remote"` configs, `Attach to remote dlv` entry): set `M.remote_attach = false`
