@@ -78,7 +78,10 @@ local function row_path(buf, row)
           local index = 0 -- watch headers from the top down to this row
           for h = 0, r do
             local hm = marks(buf, ns, h)
-            if (hm.DapUIWatchesValue and hm.DapUIWatchesValue.col == 0) or (hm.DapUIWatchesError and hm.DapUIWatchesError.col == 0) then
+            if
+              (hm.DapUIWatchesValue and hm.DapUIWatchesValue.col == 0)
+              or (hm.DapUIWatchesError and hm.DapUIWatchesError.col == 0)
+            then
               index = index + 1
             end
           end
@@ -190,7 +193,12 @@ local function resolve(what, on_done, empty)
           if got and res.result then
             value = res.result
             variable = variable
-              or { name = expr, type = res.type, variablesReference = res.variablesReference or 0, indexedVariables = res.indexedVariables }
+              or {
+                name = expr,
+                type = res.type,
+                variablesReference = res.variablesReference or 0,
+                indexedVariables = res.indexedVariables,
+              }
           end
         end
       end
@@ -254,22 +262,30 @@ local function joined(path)
   return expr
 end
 
-function M.copy_expression()
+-- The cursor row's expression, passed to on_done. Shared by `Y` and `b`
+-- (Break on Value Change, debugging/data_breakpoints.lua).
+function M.expression(what, on_done, empty)
   local session = package.loaded["dap"] and require("dap").session()
   local path = session and row_path(api.nvim_get_current_buf(), vim.fn.line(".") - 1)
   if path and path.root == "watch" and #path.names == 0 then
     -- The header itself: no lookup, so it also works for a watch that errors.
     local expr = joined(path)
     if expr then
-      put(expr, expr)
+      on_done(expr)
       return
     end
   end
-  resolve("Copy as Expression", function(_, _, variable)
+  resolve(what, function(_, _, variable)
     local expr = variable.evaluateName
     if type(expr) ~= "string" or expr == "" then
       expr = path and joined(path) or variable.name
     end
+    on_done(expr)
+  end, empty)
+end
+
+function M.copy_expression()
+  M.expression("Copy as Expression", function(expr)
     put(expr, expr)
   end, "No expression to copy here")
 end
@@ -298,7 +314,7 @@ function M.copy_stack()
   end)()
 end
 
--- `y` in the Variables, Watches and Call Stack panels, `K`, `Y` and `p` in Variables and Watches. Normal-mode only: to
+-- `y` in the Variables, Watches and Call Stack panels, `K`, `Y`, `p` and `b` in Variables and Watches. Normal-mode only: to
 -- copy panel text itself, select it (v / V) and press y as usual.
 function M.setup()
   api.nvim_create_autocmd("FileType", {
@@ -315,6 +331,11 @@ function M.setup()
         -- All items of a big slice / map in a float (debugging/pages.lua). Native p does nothing in
         -- these read-only panels. Rollback: delete.
         vim.keymap.set("n", "p", function() require("debugging.pages").open() end, { buffer = args.buf, desc = "All Items" })
+        -- Break on Value Change (debugging/data_breakpoints.lua). Replaces native b (word back), a
+        -- cursor motion only in these read-only panels; its pair w is already dap-ui's Watch. Rollback: delete.
+        vim.keymap.set("n", "b", function()
+          require("debugging.data_breakpoints").toggle()
+        end, { buffer = args.buf, desc = "Break on Value Change" })
       end
     end,
   })

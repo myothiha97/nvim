@@ -114,6 +114,12 @@ Saved per project (the directory nvim was started in) at
   line numbers. Fix them in the gutter; they save immediately.
 - To start clean for a project: `<leader>dX` (clears loaded, unloaded and
   function breakpoints).
+- Break on Value Change (`b`) refused: Delve watches only fixed-size values
+  (ints, bools, pointers, struct fields of those; not a string, slice or map as a
+  whole: watch its length or a field instead), only a few at once (the CPU's
+  watch registers), and only while paused. The message says which. They last
+  for the session only, and a watched local is removed (with a message) at the
+  first stop after its function returns.
 
 ## 6. You upgraded Neovim
 
@@ -144,6 +150,8 @@ Others:
 - `zM` (Collapse All) in Variables / Call Stack: delete its `if` in `tree_keys.lua` `M.setup`.
 - `Y` (Copy as Expression) in Variables / Watches: delete its keymap line in `copy.lua` `M.setup`.
 - `p` (All Items viewer) in Variables / Watches: delete its keymap line in `copy.lua` `M.setup`.
+- `b` (Break on Value Change) in Variables / Watches: delete its keymap line in `copy.lua` `M.setup`
+  and the "Break on Value Change" item in `menu.lua`.
 - Stop detaches from attached Go processes: empty `DETACH_ON_STOP` in `controls.lua`
   (Stop then kills them again).
 - Remote attach (`mode = "remote"` configs, `Attach to remote dlv` entry): set `M.remote_attach = false`

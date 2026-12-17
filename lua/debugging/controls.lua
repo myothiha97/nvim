@@ -115,9 +115,10 @@ local DETACH_ON_STOP = { go = true, delve = true }
 -- if it is stopped, and keeps every breakpoint this session set, after the
 -- client leaves (measured on Delve 1.27.2). The next attach then stops at old
 -- breakpoints, and a program halted at one stays halted for every user of it.
--- So Stop first clears this session's breakpoints on the server (line and
--- function breakpoints; the gutter keeps them), resumes the program if it is
--- stopped, then detaches. The dlv server keeps running for the next attach.
+-- So Stop first clears this session's breakpoints on the server (line,
+-- function and data breakpoints; the gutter keeps its own), resumes the
+-- program if it is stopped, then detaches. The dlv server keeps running for
+-- the next attach.
 -- Needs `--accept-multiclient`: without it Delve ends the program and the
 -- server on any disconnect (its rule, not ours).
 -- Not covered: quitting Neovim mid-session (nvim-dap's own ExitPre detach)
@@ -147,6 +148,10 @@ local function clear_server_breakpoints(session, done)
   if session.capabilities and session.capabilities.supportsFunctionBreakpoints then
     pending = pending + 1
     session:request("setFunctionBreakpoints", { breakpoints = {} }, one_done)
+  end
+  if session.capabilities and session.capabilities.supportsDataBreakpoints then
+    pending = pending + 1 -- Break on Value Change (data_breakpoints.lua)
+    session:request("setDataBreakpoints", { breakpoints = {} }, one_done)
   end
   one_done()
 end

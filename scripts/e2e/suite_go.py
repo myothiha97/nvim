@@ -2300,6 +2300,217 @@ def _(c):
     finally:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True)
 
+# ---------------------------------------------------------------- gap 7 data breakpoints (2026-12-17)
+WATCHAPP = os.path.realpath(FX) + "/gowatch"  # real path: see ENVAPP
+WATCH_MAIN = """package main
+
+import "fmt"
+
+type Acct struct {
+	Name    string
+	Balance int
+}
+
+var total int
+
+func deposit(a *Acct, n int) {
+	a.Balance += n
+}
+
+func counter() int {
+	c := 0
+	for j := 0; j < 3; j++ {
+		c += j // inner
+	}
+	return c
+}
+
+func main() {
+	c := 100
+	a := &Acct{Name: "x"}
+	fmt.Println("start", c) // bp
+	for i := 0; i < 3; i++ {
+		deposit(a, 10)
+		total += i
+	}
+	fmt.Println(a.Balance, total, counter())
+	fmt.Println("end") // end
+	c++
+	fmt.Println(c)
+}
+"""
+
+
+def wline(tag):
+    return [i + 1 for i, l in enumerate(WATCH_MAIN.splitlines()) if l.endswith("// " + tag)][0]
+
+
+def make_watchapp():
+    import shutil, subprocess
+    shutil.rmtree(WATCHAPP, ignore_errors=True)
+    os.makedirs(WATCHAPP + "/.vscode")
+    with open(WATCHAPP + "/go.mod", "w") as f:
+        f.write("module example.com/gowatch\n\ngo 1.25\n")
+    with open(WATCHAPP + "/main.go", "w") as f:
+        f.write(WATCH_MAIN)
+    with open(WATCHAPP + "/.vscode/launch.json", "w") as f:
+        json.dump({"version": "0.2.0", "configurations": [
+            {"name": "watchapp", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}"}]}, f, indent=2)
+    with open(WATCHAPP + "/.gitignore", "w") as f:
+        f.write("__debug_bin*\n")
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=WATCHAPP, check=True)
+
+
+def dbps(n):
+    return n.lua("return vim.tbl_map(function(e) return e.expr end, require('debugging.data_breakpoints').list())") or []
+
+
+def press_b_on(n, pat, ft="dapui_scopes"):
+    row = panel_cursor(n, ft, pat)
+    if row:
+        n.keys("b", settle=0.2)
+    return row
+
+
+def expand_row(n, pat, ft="dapui_scopes"):
+    if panel_cursor(n, ft, pat):
+        n.keys("l", settle=0.2)
+        time.sleep(0.6)
+
+
+def wait_data_stop(n, fn, timeout=20):
+    n.wait("local s=require('dap').session() return s and s.stopped_thread_id ~= nil and s.current_frame ~= nil "
+           f"and s.current_frame.name:find('{fn}', 1, true) ~= nil and true or false", timeout, f"data stop in {fn}")
+    time.sleep(0.6)
+
+
+def notes_text(n):
+    return n.messages() + "\n" + "\n".join(x["msg"] for x in notif_history(n))
+
+
+@test("go/data-breakpoints")
+def _(c):
+    make_watchapp()
+    clean_bp_store()
+    c.n = n = open_nvim(WATCHAPP, ["main.go"])
+    n.keys(f":{wline('bp')}<CR><BP>")
+    pick_config(n, "watchapp")
+    wait_stopped(n, line=wline("bp"))
+    c.check(n.lua("return require('dap').session().capabilities.supportsDataBreakpoints") is True, "Delve reports data breakpoint support")
+    # The key: buffer-local b in Variables / Watches, nothing global.
+    maps = n.lua("""local out = {} for _, b in ipairs(vim.api.nvim_list_bufs()) do local ft = vim.bo[b].filetype
+      if ft == 'dapui_scopes' or ft == 'dapui_watches' then for _, m in ipairs(vim.api.nvim_buf_get_keymap(b, 'n')) do
+      if m.lhs == 'b' then out[ft] = m.desc end end end end
+      out.global = vim.fn.maparg('b', 'n') out.global_gb = vim.fn.maparg('B', 'n') return out""")
+    c.check(maps.get("dapui_scopes") == "Break on Value Change", "b in Variables is Break on Value Change", maps)
+    c.check(maps.get("global") == "" and maps.get("global_gb") == "", "no global b / B mapping is touched", maps)
+
+    # Watch a struct field through a pointer: stops where it is written, in another function.
+    expand_row(n, " a = ")
+    c.shot("data_tree")
+    row = press_b_on(n, "Balance = ")
+    c.check(row is not None, "the Balance row is in Variables", panel_text(n, "dapui_scopes")[:600])
+    n.wait("return #require('debugging.data_breakpoints').list() == 1", 10, "data bp set")
+    c.check(dbps(n) == ["(*a).Balance"], "b adds a data breakpoint on the row's expression, (*a).Balance", dbps(n))
+    c.check("Break when (*a).Balance changes" in notes_text(n), "it says what it watches")
+    n.lua("_G.__e2e_reasons = {} require('dap').listeners.after.event_stopped.e2e = function(_, b) table.insert(_G.__e2e_reasons, b.reason) end")
+    n.keys("<leader>dC", settle=0.3)
+    wait_data_stop(n, "deposit")
+    c.shot("data_stop")
+    reasons = n.lua("return _G.__e2e_reasons")
+    c.check(reasons == ["data breakpoint"], "Delve stops with reason 'data breakpoint'", reasons)
+    c.check(n.lua("return require('dap').session().current_frame.line") == 14, "the stop is on the line after the write (a.Balance += n)")
+    c.check("Value changed: (*a).Balance" in notes_text(n), "a message names the value that changed")
+    # Next write stops again.
+    n.keys("<leader>dC", settle=0.3)
+    n.wait("local s=require('dap').session() return s and s.stopped_thread_id ~= nil and true or false", 20, "second data stop")
+    time.sleep(0.6)
+    ev = n.lua("local s=require('dap').session() local f=s.current_frame return {f.name, s.stopped_thread_id ~= nil}")
+    c.check("deposit" in ev[0], "the second write stops again", ev)
+    # The breakpoint list shows it.
+    n.keys("<leader>dM")
+    scr = n.wait_screen(r"on change: \(\*a\)\.Balance", 8, "list row")
+    c.check("on change: (*a).Balance" in scr, "<leader>dM lists the data breakpoint", scr[-800:])
+    n.keys("<Esc>", settle=0.3)
+    n.keys("<Esc>", settle=0.3)
+    # b on the same value (same expression, from deposit's frame) removes it.
+    expand_row(n, " a = ")
+    press_b_on(n, "Balance = ")
+    n.wait("return #require('debugging.data_breakpoints').list() == 0", 10, "data bp removed")
+    c.check("Stopped watching (*a).Balance" in notes_text(n), "b again removes it")
+    c.check(n.lua("return require('dap').listeners.after.event_stopped.debugging_data_breakpoints == nil"), "its stop listener is gone with the last one")
+
+    # A string cannot be watched: the message passes Delve's reason on, nothing is kept.
+    n.keys("<leader>dO", settle=0.3)  # step out to main
+    n.wait("local s=require('dap').session() return s and s.stopped_thread_id ~= nil and s.current_frame.name == 'main.main'", 20, "back in main")
+    time.sleep(0.6)
+    expand_row(n, " a = ")
+    press_b_on(n, "Name = ")
+    time.sleep(1.2)
+    c.check(dbps(n) == [], "a string field is not kept", dbps(n))
+    c.check("can not watch variable of type string" in notes_text(n), "the refusal says why", notes_text(n)[-400:])
+
+    # A Watches header works too: watch `total`, b on it, the write in main stops.
+    n.lua("require('dapui').elements.watches.add('total')")
+    time.sleep(0.8)
+    press_b_on(n, "total", ft="dapui_watches")
+    n.wait("return #require('debugging.data_breakpoints').list() == 1", 10, "watch header data bp")
+    c.check(dbps(n) == ["total"], "b on a Watches header watches its expression", dbps(n))
+    n.keys("<leader>dC", settle=0.3)
+    wait_data_stop(n, "main.main")
+    c.check(n.lua("return _G.__e2e_reasons[#_G.__e2e_reasons]") == "data breakpoint", "the write to total stops in main")
+    # Right-click in Variables offers the entry while stopped.
+    n.lua("vim.o.pumblend = 0")
+    pos = n.lua("""for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == 'dapui_scopes' then
+      local p = vim.fn.screenpos(w, 2, 3) return { p.row, p.col } end end""")
+    n.mouse(pos[0], pos[1], "right")
+    time.sleep(0.6)
+    scr = n.screen()
+    c.shot("data_menu")
+    c.check("Break on Value Change" in scr, "right-click in Variables offers Break on Value Change", scr[-1500:])
+    n.keys("<Esc>", settle=0.3)
+    press_b_on(n, "total", ft="dapui_watches")
+    n.wait("return #require('debugging.data_breakpoints').list() == 0", 10, "watch header data bp removed")
+    c.check("Stopped watching total" in notes_text(n), "b on the header again removes it")
+
+    # A stack local going out of scope: removed at the next stop, not moved to main's own `c`.
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    n.keys(f":{wline('bp')}<CR><BP>")  # line bp off
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    n.keys(f":{wline('inner')}<CR><BP>")
+    n.keys(f":{wline('end')}<CR><BP>")
+    n.keys("<leader>dC", settle=0.3)
+    wait_stopped(n, line=wline("inner"), fn="counter")
+    press_b_on(n, " c = ")
+    n.wait("return #require('debugging.data_breakpoints').list() == 1", 10, "c watched")
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    n.keys(f":{wline('inner')}<CR><BP>")  # line bp in counter off: only the data bp stops now
+    hits = 0
+    for _ in range(6):
+        n.keys("<leader>dC", settle=0.3)
+        n.wait("local s=require('dap').session() return s == nil or (s.stopped_thread_id ~= nil and s.current_frame ~= nil) and true or false", 20, "next stop")
+        time.sleep(0.6)
+        f = n.lua("local s=require('dap').session() return s and {s.current_frame.name, s.current_frame.line} or nil")
+        if not f or f[0] != "main.counter":
+            break
+        hits += 1
+    c.check(hits == 3, "the local's 3 writes stop in counter", hits)
+    c.check(f == ["main.main", wline("end")], "then the line breakpoint after counter returned", f)
+    c.check(dbps(n) == [], "the out-of-scope watch is removed at that stop", dbps(n))
+    c.check("Data breakpoint removed: c (out of scope)" in notes_text(n), "with a message: it went out of scope (Delve gave it a new id)", notes_text(n)[-400:])
+    # main's own `c` is written next (c++): it must NOT stop there.
+    n.keys("<leader>dC", settle=0.3)
+    wait_no_session(n, 30)
+    c.check(True, "c++ in main did not stop (the program ran to the end)")
+    c.check(dbps(n) == [], "nothing kept after the session")
+    # No session: b explains.
+    n.lua("require('debugging.data_breakpoints').toggle()")
+    time.sleep(0.3)
+    c.check("Break on Value Change: no debug session" in notes_text(n), "b without a session says so")
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+
 if __name__ == "__main__":
     rep = int(os.environ.get("REPEAT", "1"))
     only = sys.argv[1:] or None

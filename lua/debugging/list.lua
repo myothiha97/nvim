@@ -10,6 +10,9 @@ local M = {}
 function M.open(scope)
   local file = scope == "file"
   local items = require("debugging.breakpoints").list(file and vim.api.nvim_get_current_buf() or nil)
+  if not file and package.loaded["debugging.data_breakpoints"] then
+    vim.list_extend(items, require("debugging.data_breakpoints").items()) -- this session's "on change" ones
+  end
   if #items == 0 then
     vim.notify(file and "No breakpoints in this file" or "No breakpoints in this project", vim.log.levels.INFO)
     return
