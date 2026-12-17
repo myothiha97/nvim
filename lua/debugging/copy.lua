@@ -189,7 +189,8 @@ local function resolve(what, on_done, empty)
           local got, res = pcall(request, session, "evaluate", { expression = expr, frameId = frame_id, context = ctx })
           if got and res.result then
             value = res.result
-            variable = variable or { name = expr, type = res.type, variablesReference = res.variablesReference or 0 }
+            variable = variable
+              or { name = expr, type = res.type, variablesReference = res.variablesReference or 0, indexedVariables = res.indexedVariables }
           end
         end
       end
@@ -207,6 +208,9 @@ local function resolve(what, on_done, empty)
     end
   end)()
 end
+
+-- Also used by debugging/pages.lua (`p`, All Items).
+M.resolve = resolve
 
 function M.copy()
   resolve("Copy Value", put)
@@ -294,7 +298,7 @@ function M.copy_stack()
   end)()
 end
 
--- `y` in the Variables, Watches and Call Stack panels, `K` and `Y` in Variables and Watches. Normal-mode only: to
+-- `y` in the Variables, Watches and Call Stack panels, `K`, `Y` and `p` in Variables and Watches. Normal-mode only: to
 -- copy panel text itself, select it (v / V) and press y as usual.
 function M.setup()
   api.nvim_create_autocmd("FileType", {
@@ -308,6 +312,9 @@ function M.setup()
         vim.keymap.set("n", "K", M.inspect, { buffer = args.buf, desc = "Show full value" })
         -- Replaces native Y (y$) in these two panels; v / V then y still copies text. Rollback: delete.
         vim.keymap.set("n", "Y", M.copy_expression, { buffer = args.buf, desc = "Copy as Expression" })
+        -- All items of a big slice / map in a float (debugging/pages.lua). Native p does nothing in
+        -- these read-only panels. Rollback: delete.
+        vim.keymap.set("n", "p", function() require("debugging.pages").open() end, { buffer = args.buf, desc = "All Items" })
       end
     end,
   })

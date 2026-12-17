@@ -27,8 +27,9 @@ Plan and research: `/mnt/project-files/go-debugger/go-debugger-gui-plan.md`
 | `mouse.lua` | Click the gutter (sign area or line number) to toggle a breakpoint without moving the cursor; fold cells still fold |
 | `menu.lua` | Right-click menu: debug entries for the clicked line, at most 5, chosen per state (stopped / breakpoint / test file); in test files also Run Test, Run File Tests, Show Test Output (not counted in the 5) |
 | `hover.lua` | While stopped, mouse hover shows the value of the hovered expression (called from `config/mouse-hover.lua`; LSP hover is the fallback) |
-| `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context); `K` there shows it in a float; `Y` copies the row as an expression |
+| `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context); `K` there shows it in a float; `Y` copies the row as an expression; `p` opens `pages.lua` |
 | `inline.lua` | While stopped, `K` on a code line shows its inline values in full in a float, or says the line has none (no session: LSP hover); the float `K` in Variables / Watches uses too |
+| `pages.lua` | All Items: `p` on a slice, array or map row in Variables / Watches shows every item in a float, 100 per page (`>` / `<`), past the panel's first 64; closes when the program runs. Finds the row with `copy.lua`'s lookup, so it shares that row's upstream internals |
 | `tree_keys.lua` | `h` / `l` in Variables, Call Stack, Watches and the Evaluate float, like the Snacks explorer; `zM` (Collapse All) in Variables and Call Stack |
 | `values.lua` | How a value reads in a panel row: type only where Delve's value carries it, `len:3, cap:8`, error messages, decimal integers, cut to fit (pure string functions) |
 | `variables.lua`, `watches.lua` | Variables and Watches rows, VS Code-style `name = type preview…`, one line each (replace dap-ui's row renderers) |
@@ -115,7 +116,9 @@ yanks panel text), `K` shows the row's full value in a float (Variables,
 Watches; closes when the cursor moves, `K` twice enters it; a row with no
 value, such as `Locals:`, says so), `Y` copies an expression for the row
 (Copy as Expression: Delve's `evaluateName`, e.g. `u.Tags[0]`; a watch header
-copies its own expression; Variables, Watches), `zM` folds everything but the
+copies its own expression; Variables, Watches), `p` shows every item of a
+slice, array or map in a float, 100 per page, `>` / `<` to page, `q` closes
+(All Items: the panels stop at 64 items; Variables, Watches), `zM` folds everything but the
 top level (Variables: Locals / Globals stay open; Call Stack: the stopped
 goroutine stays open), `o` opens a frame,
 `t` toggles runtime-internal frames (Call Stack) or enables/disables (Breakpoints).
