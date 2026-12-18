@@ -1,8 +1,12 @@
 # Go debugger: close gaps 1–5, 7, 8 (handoff, 2026-12-16)
 
-Status: open. Planned for a fresh session. Written at the end of the session that
-shipped PR #138 (`K` float for inline / Variables / Watches values, neutral grey
-inline values), so the next session needs nothing from that conversation.
+Status: DONE 2026-12-17. Gap 3 envFile (#140, #142), gap 2 detach on Stop (#143),
+gap 4 keys (#144), gap 1 All Items `p` (#145), gaps 5 remote / Docker attach, 7 Break
+on Value Change `b`, 8 Call Stack filter `f` / `F` (one PR, one commit each). Gap 6
+(core dumps) stays deferred. The plan below is kept as the record.
+
+Written at the end of the session that shipped PR #138 (`K` float for inline /
+Variables / Watches values, neutral grey inline values).
 
 Background: `docs/advance-features/debugging/vscode-go-gap-analysis-2026-12-15.md`
 (the full VS Code gap list). Audit result on 2026-12-16: for daily Go use the debugger

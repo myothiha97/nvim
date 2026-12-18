@@ -111,6 +111,63 @@ end
 -- Rollback: empty this table.
 local DETACH_ON_STOP = { go = true, delve = true }
 
+-- A REMOTE dlv server (`mode = "remote"`, delve.lua) keeps the program halted
+-- if it is stopped, and keeps every breakpoint this session set, after the
+-- client leaves (measured on Delve 1.27.2). The next attach then stops at old
+-- breakpoints, and a program halted at one stays halted for every user of it.
+-- So Stop first clears this session's breakpoints on the server (line,
+-- function and data breakpoints; the gutter keeps its own), resumes the
+-- program if it is stopped, then detaches. The dlv server keeps running for
+-- the next attach.
+-- Needs `--accept-multiclient`: without it Delve ends the program and the
+-- server on any disconnect (its rule, not ours).
+-- Not covered: quitting Neovim mid-session (nvim-dap's own ExitPre detach)
+-- leaves the program as it is.
+-- Rollback: empty this table (Stop then detaches only, as Delve leaves it).
+local RELEASE_REMOTE = { go = true, delve = true }
+local STOP_ID = "debugging_detach" -- listener id, set only while a detaching Stop runs
+
+-- Sends setBreakpoints with an empty list for every file that has
+-- breakpoints, and clears function breakpoints, then calls done. Errors are
+-- ignored: detaching matters more than a clean server.
+local function clear_server_breakpoints(session, done)
+  local pending = 1
+  local function one_done()
+    pending = pending - 1
+    if pending == 0 then
+      done()
+    end
+  end
+  for bufnr in pairs(require("dap.breakpoints").get()) do
+    local path = vim.api.nvim_buf_is_valid(bufnr) and vim.api.nvim_buf_get_name(bufnr) or ""
+    if path ~= "" then
+      pending = pending + 1
+      session:request("setBreakpoints", { source = { path = path }, breakpoints = {} }, one_done)
+    end
+  end
+  if session.capabilities and session.capabilities.supportsFunctionBreakpoints then
+    pending = pending + 1
+    session:request("setFunctionBreakpoints", { breakpoints = {} }, one_done)
+  end
+  if session.capabilities and session.capabilities.supportsDataBreakpoints then
+    pending = pending + 1 -- Break on Value Change (data_breakpoints.lua)
+    session:request("setDataBreakpoints", { breakpoints = {} }, one_done)
+  end
+  one_done()
+end
+
+local function release_remote(session, done)
+  clear_server_breakpoints(session, function()
+    if session.stopped_thread_id then
+      session:request("continue", { threadId = session.stopped_thread_id }, function()
+        done()
+      end)
+    else
+      done()
+    end
+  end)
+end
+
 -- Stop (bar button, <leader>dt): the top-level session and its children.
 function M.stop()
   local session = dap().session()
@@ -122,16 +179,72 @@ function M.stop()
   local config = session.config or {}
   if config.request == "attach" and DETACH_ON_STOP[config.type] then
     local pid = tonumber(config.processId)
-    dap().terminate({
-      hierarchy = true,
-      disconnect_args = { terminateDebuggee = false },
-      on_done = function()
-        vim.notify(
-          pid and ("Detached: process %d keeps running"):format(pid) or "Detached: the program keeps running",
-          vim.log.levels.INFO
-        )
-      end,
-    })
+    local remote = config.mode == "remote"
+    local release = remote and RELEASE_REMOTE[config.type]
+    local text = pid and ("Detached: process %d keeps running"):format(pid) or "Detached: the program keeps running"
+    if remote then
+      text = ("Detached from %s:%s: %s"):format(
+        config.host or "127.0.0.1",
+        config.port or 2345,
+        release and "the program keeps running" or "the program is left as it is"
+      )
+    end
+    local function detach()
+      local listeners = dap().listeners
+      -- A remote dlv started WITHOUT --accept-multiclient ends the program and
+      -- itself on any disconnect. Only a multi-client server prints "leaving
+      -- multi-client DAP server" while detaching, so the message follows that
+      -- line rather than claiming the program still runs.
+      local multi = false
+      if remote then
+        listeners.before.event_output[STOP_ID] = function(_, body)
+          if
+            body
+            and type(body.output) == "string"
+            and body.output:find("leaving multi-client DAP server", 1, true)
+          then
+            multi = true
+          end
+        end
+      end
+      -- Finish on terminate's on_done OR on Delve's `terminated` event, whichever
+      -- comes first. Delve closes the socket right after its disconnect reply;
+      -- nvim-dap handles the close at once but the reply only on the next tick,
+      -- and closing drops the reply's callback, so on_done alone was sometimes
+      -- never called (no message). The event is handled in order, after the
+      -- output line above.
+      local finished = false
+      local function finish()
+        if finished then
+          return
+        end
+        finished = true
+        listeners.before.event_output[STOP_ID] = nil
+        listeners.after.event_terminated[STOP_ID] = nil
+        if remote and not multi then
+          text = ("Detached from %s:%s: the dlv server has ended (it was started without --accept-multiclient)"):format(
+            config.host or "127.0.0.1",
+            config.port or 2345
+          )
+        end
+        vim.notify(text, vim.log.levels.INFO)
+      end
+      listeners.after.event_terminated[STOP_ID] = function(s)
+        if s == session then
+          finish()
+        end
+      end
+      dap().terminate({
+        hierarchy = true,
+        disconnect_args = { terminateDebuggee = false },
+        on_done = finish,
+      })
+    end
+    if release then
+      release_remote(session, vim.schedule_wrap(detach))
+    else
+      detach()
+    end
     return
   end
   dap().terminate({ hierarchy = true })

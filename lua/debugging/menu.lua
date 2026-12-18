@@ -19,7 +19,8 @@
 --   Test Results panel   -> Jump to Code · Show Output · Full Output · Rerun Test · Rerun Failed
 --   Variables panel      -> Add to Watches (the row's full expression, e.g.
 --                           wg.state, via dap-ui's own `w` action) · Copy Value
---   Watches panel        -> Copy Value (debugging/copy.lua)
+--                           · Break on Value Change (Delve; data_breakpoints.lua)
+--   Watches panel        -> Copy Value (debugging/copy.lua) · Break on Value Change
 --   Call Stack panel     -> Copy Stack · Reset Frame (js-debug; the current frame)
 --
 -- Entries that need an adapter feature (Jump to Line, Smart Step Into, Reset
@@ -339,6 +340,17 @@ local ITEMS = {
     end,
   },
   {
+    -- Variables / Watches panels only (on_popup enables it there, when stopped
+    -- and the adapter supports it). Toggles, like `b` (data_breakpoints.lua).
+    label = "Break on Value Change",
+    when = function()
+      return false
+    end,
+    run = function()
+      require("debugging.data_breakpoints").toggle()
+    end,
+  },
+  {
     -- Call Stack panel only (on_popup).
     label = "Copy Stack",
     when = function()
@@ -403,6 +415,9 @@ local function on_popup()
       vim.cmd("amenu enable PopUp.Add\\ to\\ Watches")
     end
     vim.cmd("amenu enable PopUp.Copy\\ Value")
+    if caps(stopped_session()).supportsDataBreakpoints then
+      vim.cmd("amenu enable PopUp.Break\\ on\\ Value\\ Change")
+    end
     vim.cmd(("anoremenu 1.%d %s <Nop>"):format(LAST, SEP))
     return
   end

@@ -393,6 +393,14 @@ function M.setup()
     pattern = "dapui_stacks",
     callback = function(args)
       vim.keymap.set("n", "K", M.peek, { buffer = args.buf, desc = "Show full frame / goroutine" })
+      -- Goroutine filter, done by Delve (debugging/goroutine_filter.lua). Replace native f / F
+      -- (find a character in the line), cursor motions only in this read-only panel. Rollback: delete.
+      vim.keymap.set("n", "f", function()
+        require("debugging.goroutine_filter").prompt()
+      end, { buffer = args.buf, nowait = true, desc = "Filter goroutines" })
+      vim.keymap.set("n", "F", function()
+        require("debugging.goroutine_filter").clear()
+      end, { buffer = args.buf, nowait = true, desc = "Clear goroutine filter" })
     end,
   })
 end

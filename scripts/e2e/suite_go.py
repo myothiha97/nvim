@@ -2002,6 +2002,675 @@ def _(c):
     bad, _ = errors_in_messages(n)
     c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
 
+# ---------------------------------------------------------------- gap 5 remote attach (2026-12-17)
+REMOTEAPP = os.path.realpath(FX) + "/goremote"  # the client's checkout (real path: see ENVAPP)
+REMOTESRV = os.path.realpath(FX) + "/goremote-srv"  # the same source at another path, as in a container
+
+
+def free_port():
+    import socket
+    s = socket.socket()
+    s.bind(("127.0.0.1", 0))
+    port = s.getsockname()[1]
+    s.close()
+    return port
+
+
+def start_dlv(cwd, port, ticks, multi=True):
+    """A headless dlv started outside Neovim (orphaned like make_loopapp's program). Waits until it listens."""
+    import subprocess
+    log = f"{cwd}/dlv-{port}.log"
+    flags = "--accept-multiclient " if multi else ""
+    subprocess.run(["sh", "-c", f"dlv debug --headless --listen=127.0.0.1:{port} {flags}--api-version=2 . -- '{ticks}' >'{log}' 2>&1 &"],
+                   cwd=cwd, check=True)
+    t0 = time.time()
+    while time.time() - t0 < 60:
+        if "listening at" in (open(log).read() if os.path.exists(log) else ""):
+            return
+        time.sleep(0.2)
+    raise RuntimeError("dlv did not start: " + (open(log).read() if os.path.exists(log) else "no log"))
+
+
+def dlv_alive(port):
+    import subprocess
+    return subprocess.run(["pgrep", "-f", f"listen=127.0.0.1:{port}"], capture_output=True).returncode == 0
+
+
+def stop_dlv(port):
+    import subprocess
+    subprocess.run(["pkill", "-9", "-f", f"listen=127.0.0.1:{port}"])
+    for tf in (REMOTEAPP, REMOTESRV):
+        for f in os.listdir(tf) if os.path.isdir(tf) else []:
+            if f.endswith(".ticks.pid"):
+                try:
+                    os.kill(int(open(f"{tf}/{f}").read()), 9)
+                except (OSError, ValueError):
+                    pass
+
+
+def make_remoteapp(port_sub, port_single):
+    import shutil, subprocess
+    for d in (REMOTEAPP, REMOTESRV):
+        shutil.rmtree(d, ignore_errors=True)
+        os.makedirs(d)
+        with open(d + "/go.mod", "w") as f:
+            f.write("module example.com/goremote\n\ngo 1.25\n")
+        with open(d + "/main.go", "w") as f:
+            f.write(LOOP_MAIN)
+    os.makedirs(REMOTEAPP + "/.vscode")
+    launch = {"version": "0.2.0", "configurations": [
+        {"name": "remotesub", "type": "go", "request": "attach", "mode": "remote", "host": "127.0.0.1", "port": port_sub,
+         "substitutePath": [{"from": "${workspaceFolder}", "to": REMOTESRV}]},
+        {"name": "remotenosub", "type": "go", "request": "attach", "mode": "remote", "host": "127.0.0.1", "port": port_sub},
+        {"name": "remotesingle", "type": "go", "request": "attach", "mode": "remote", "port": port_single},
+        {"name": "runloop", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}",
+         "args": [REMOTEAPP + "/launched.ticks"]},
+    ]}
+    with open(REMOTEAPP + "/.vscode/launch.json", "w") as f:
+        json.dump(launch, f, indent=2)
+    with open(REMOTEAPP + "/.gitignore", "w") as f:
+        f.write("*.ticks\n*.pid\n*.log\n__debug_bin*\n")
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=REMOTEAPP, check=True)
+
+
+def prompt_address(n, text):
+    pick_config(n, "Attach to remote")
+    n.wait_screen(r"dlv server", 10, "address prompt")
+    n.keys("<C-u>" + text + "<CR>", settle=0.3)
+
+
+def bps(n):
+    return n.lua("local out = 0 for _, l in pairs(require('dap.breakpoints').get()) do out = out + #l end return out")
+
+
+@test("go/remote-attach")
+def _(c):
+    port_a, port_b, port_c, closed = free_port(), free_port(), free_port(), free_port()
+    make_remoteapp(port_b, port_c)
+    a_ticks, b_ticks, c_ticks = REMOTEAPP + "/a.ticks", REMOTESRV + "/b.ticks", REMOTEAPP + "/c.ticks"
+    try:
+        start_dlv(REMOTEAPP, port_a, a_ticks)  # same paths as the client: the prompt entry
+        clean_bp_store()
+        c.n = n = open_nvim(REMOTEAPP, ["main.go"])
+        n.keys(":10<CR><BP>")
+
+        # The <leader>dC entry asks for host:port, default 127.0.0.1:2345.
+        pick_config(n, "Attach to remote")
+        n.wait_screen(r"dlv server", 10, "address prompt")
+        c.shot("remote_prompt")
+        c.check("127.0.0.1:2345" in n.screen(), "the prompt offers 127.0.0.1:2345 by default", n.screen()[-400:])
+        n.keys(f"<C-u>127.0.0.1:{port_a}<CR>", settle=0.3)
+        wait_stopped(n, line=10, fn="tick")
+        c.shot("remote_stopped")
+        cfg = n.lua("local c = require('dap').session().config return { c.host, c.port, c.mode }")
+        c.check(cfg == ["127.0.0.1", port_a, "remote"], "it attaches to the server at that address", cfg)
+        ad = n.lua("local a = require('dap').session().adapter return { a.type, a.executable == nil, a.port }")
+        c.check(ad == ["server", True, port_a], "it connects straight to the server: no local dlv is started", ad)
+        c.check(" i = " in scopes(n), "Variables show the remote program's locals", scopes(n)[:300])
+        c.check(not keeps_ticking(a_ticks), "the program is halted at the breakpoint")
+
+        # Stop: clear the breakpoint on the server, resume, detach. The server stays up.
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(0.8)
+        msgs = n.messages()
+        c.check(f"Detached from 127.0.0.1:{port_a}: the program keeps running" in msgs, "Stop says it detached and the program keeps running", msgs[-300:])
+        c.check(keeps_ticking(a_ticks), "the program was resumed, not left halted")
+        c.check(dlv_alive(port_a), "the dlv server is still up for the next attach")
+        c.check(bps(n) == 1, "the gutter breakpoint is kept in Neovim")
+
+        # Run Again with no breakpoints: the server must not stop at the old one.
+        n.keys(":10<CR><BP>")
+        c.check(bps(n) == 0, "breakpoint removed locally")
+        n.keys("<leader>dl")
+        n.wait("return require('dap').session() ~= nil", 15, "re-attached")
+        time.sleep(2.5)
+        stopped = n.lua("local s = require('dap').session() return s and s.stopped_thread_id ~= nil")
+        c.check(stopped is False, "Run Again re-attaches without a prompt and the old breakpoint is gone from the server")
+        c.check(keeps_ticking(a_ticks), "the program runs while attached")
+        # Stop while running (no breakpoint hit).
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(0.8)
+        c.check(keeps_ticking(a_ticks) and dlv_alive(port_a), "Stop while running detaches; program and server keep running")
+
+        # The prompt remembers the last address; Esc cancels quietly.
+        pick_config(n, "Attach to remote")
+        n.wait_screen(r"dlv server", 10, "address prompt")
+        c.check(f"127.0.0.1:{port_a}" in n.screen(), "the prompt now offers the last address", n.screen()[-400:])
+        n.keys("<Esc>", settle=0.3)
+        n.keys("<Esc>", settle=0.5)
+        c.check(n.lua("return require('dap').session() == nil"), "Esc at the prompt starts nothing")
+        # Wrong input: asked again with a hint; then a valid one attaches.
+        prompt_address(n, "nonsense")
+        scr = n.wait_screen(r"Not an address", 5, "re-prompt")
+        c.check("nonsense" in scr and "Press ENTER" not in scr, "a bad address re-opens the prompt with a hint, no hit-enter", scr[-400:])
+        c.check(n.lua("return require('dap').session() == nil"), "a bad address starts nothing")
+        n.keys(f"<C-u>127.0.0.1:{port_a}<CR>", settle=0.3)
+        n.wait("return require('dap').session() ~= nil", 15, "attached after the retry")
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        # Nothing listening: nvim-dap's connect error, no session, no Lua error.
+        prompt_address(n, f"127.0.0.1:{closed}")
+        t0 = time.time()
+        scr = n.wait_screen(r"Couldn't connect", 10, "connect error")
+        c.note(f"closed port failed after {time.time() - t0:.2f}s")
+        c.check(time.time() - t0 < 2.5, "a closed port fails within ~1 s (no 3.5 s retry loop)", f"{time.time() - t0:.1f}s")
+        c.shot("remote_refused")
+        if "Press ENTER" in scr:
+            n.keys("<CR>", settle=0.4)
+        c.check(n.lua("return require('dap').session() == nil"), "a closed port leaves no session")
+        c.check(str(closed) in scr or str(closed) in n.messages(), "the connect error names the address", scr[-400:])
+
+        # launch.json remote config with substitutePath: the server runs the source from another path.
+        start_dlv(REMOTESRV, port_b, b_ticks)
+        n.keys(":10<CR><BP>")
+        pick_config(n, "remotenosub")
+        n.wait("return require('dap').session() ~= nil", 15, "attached without substitutePath")
+        time.sleep(2.5)
+        c.check(n.lua("local s = require('dap').session() return s and s.stopped_thread_id == nil"),
+                "control: without substitutePath the client's breakpoint path is unknown to the server (no stop)")
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        pick_config(n, "remotesub")
+        wait_stopped(n, line=10, fn="tick")
+        cur = n.lua("return vim.api.nvim_buf_get_name(0)")
+        c.check(cur == REMOTEAPP + "/main.go", "with substitutePath it stops and shows the CLIENT's file", cur)
+        frame = n.lua("return require('dap').session().current_frame.source.path")
+        c.check(frame == REMOTEAPP + "/main.go", "the frame path is mapped back to the client", frame)
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(0.8)
+        c.check(keeps_ticking(b_ticks) and dlv_alive(port_b), "Stop on the mapped server resumes and keeps it up")
+
+        # A server without --accept-multiclient: Delve ends it on disconnect; the message says so.
+        start_dlv(REMOTEAPP, port_c, c_ticks, multi=False)
+        pick_config(n, "remotesingle")
+        wait_stopped(n, line=10, fn="tick")
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(1.0)
+        msgs = n.messages()
+        c.check("the dlv server has ended (it was started without --accept-multiclient)" in msgs,
+                "single-client server: the message says the server ended", msgs[-300:])
+        c.check(not dlv_alive(port_c), "the single-client server did end")
+
+        # Regression: a launch config through the (now wrapped) adapter still launches and Stop kills it.
+        pick_config(n, "runloop")
+        wait_stopped(n, line=10, fn="tick")
+        lpid = int(open(REMOTEAPP + "/launched.ticks.pid").read())
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        t0 = time.time()
+        while alive(lpid) and time.time() - t0 < 5:
+            time.sleep(0.2)
+        c.check(not alive(lpid), "a launch config still starts its own dlv and Stop still ends it")
+        bad, _ = errors_in_messages(n)
+        c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+    finally:
+        for p in (port_a, port_b, port_c):
+            stop_dlv(p)
+
+DOCKAPP = os.path.realpath(FX) + "/goremote-docker"  # bind-mounted into the container at /app
+DOCK_IMAGE = "nvim-e2e-dlv:1"  # golang:1.25 + dlv v1.27.2 (see the note in the test)
+
+
+def docker_ready():
+    import subprocess
+    ok = subprocess.run(["docker", "info"], capture_output=True).returncode == 0
+    # `image ls`, not `image inspect`: Docker Desktop 28 answered "No such image" to inspect on the
+    # short name while `ls` and `run` found it.
+    return ok and subprocess.run(["docker", "image", "ls", "-q", DOCK_IMAGE], capture_output=True, text=True).stdout.strip() != ""
+
+
+@test("go/remote-attach-docker")
+def _(c):
+    """A dlv server in a Linux container, source bind-mounted at /app: launch.json + substitutePath.
+    Needs Docker running and the image: FROM golang:1.25 / RUN go install github.com/go-delve/delve/cmd/dlv@v1.27.2.
+    Without them the test records a note and checks nothing."""
+    import shutil, subprocess
+    if not docker_ready():
+        c.note("skipped: Docker not running or image " + DOCK_IMAGE + " missing")
+        return
+    port = free_port()
+    name = f"nvim-e2e-dlv-{port}"
+    shutil.rmtree(DOCKAPP, ignore_errors=True)
+    os.makedirs(DOCKAPP + "/.vscode")
+    with open(DOCKAPP + "/go.mod", "w") as f:
+        f.write("module example.com/goremote\n\ngo 1.25\n")
+    with open(DOCKAPP + "/main.go", "w") as f:
+        f.write(LOOP_MAIN)
+    with open(DOCKAPP + "/.vscode/launch.json", "w") as f:
+        json.dump({"version": "0.2.0", "configurations": [
+            {"name": "dockercfg", "type": "go", "request": "attach", "mode": "remote", "host": "127.0.0.1", "port": port,
+             "substitutePath": [{"from": "${workspaceFolder}", "to": "/app"}]}]}, f, indent=2)
+    with open(DOCKAPP + "/.gitignore", "w") as f:
+        f.write("*.ticks\n*.pid\n__debug_bin*\n")
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=DOCKAPP, check=True)
+    d_ticks = DOCKAPP + "/d.ticks"
+    try:
+        subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "--cap-add=SYS_PTRACE", "--security-opt", "seccomp=unconfined",
+                        "-p", f"127.0.0.1:{port}:2345", "-v", f"{DOCKAPP}:/app", DOCK_IMAGE,
+                        "dlv", "debug", "--headless", "--listen=0.0.0.0:2345", "--accept-multiclient", "--api-version=2",
+                        ".", "--", "/app/d.ticks"], check=True, capture_output=True)
+        t0 = time.time()
+        while "listening at" not in subprocess.run(["docker", "logs", name], capture_output=True, text=True).stdout + \
+                subprocess.run(["docker", "logs", name], capture_output=True, text=True).stderr:
+            if time.time() - t0 > 120:
+                raise RuntimeError("dlv in the container did not start")
+            time.sleep(0.5)
+        clean_bp_store()
+        c.n = n = open_nvim(DOCKAPP, ["main.go"])
+        n.keys(":10<CR><BP>")
+        pick_config(n, "dockercfg")
+        wait_stopped(n, line=10, fn="tick")
+        c.shot("docker_stopped")
+        frame = n.lua("return require('dap').session().current_frame.source.path")
+        c.check(frame == DOCKAPP + "/main.go", "the container's /app/main.go is mapped to the local file", frame)
+        c.check(n.lua("return vim.api.nvim_buf_get_name(0)") == DOCKAPP + "/main.go", "the editor shows the local file")
+        i1 = n.lua("local s = require('dap').session() local r for _, v in pairs(s.current_frame.scopes or {}) do for _, x in ipairs(v.variables or {}) do if x.name == 'i' then r = x.value end end end return r")
+        c.check(" i = " in scopes(n), "Variables show the container program's locals", scopes(n)[:300])
+        # Continue: the breakpoint (set through the mapped path) is hit again with the next i.
+        n.keys("<leader>dC", settle=0.3)
+        n.wait("local s=require('dap').session() return s and s.stopped_thread_id ~= nil and s.current_frame and s.current_frame.line == 10 and true or false", 20, "stopped again")
+        time.sleep(0.6)
+        i2 = n.lua("local s = require('dap').session() local r for _, v in pairs(s.current_frame.scopes or {}) do for _, x in ipairs(v.variables or {}) do if x.name == 'i' then r = x.value end end end return r")
+        c.check(i1 is not None and i2 is not None and i1 != i2, "Continue stops at the breakpoint again with the next value", [i1, i2])
+        # Stop: breakpoints cleared in the container, program resumed, dlv stays up.
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        time.sleep(1.0)
+        msgs = n.messages()
+        c.check(f"Detached from 127.0.0.1:{port}: the program keeps running" in msgs, "Stop detaches with the keeps-running message", msgs[-300:])
+        c.check(keeps_ticking(d_ticks), "the container program keeps running")
+        up = subprocess.run(["docker", "ps", "-q", "-f", f"name={name}"], capture_output=True, text=True).stdout.strip()
+        c.check(bool(up), "the container (and its dlv) is still up")
+        # Re-attach with no breakpoint: the container's dlv no longer has the old one.
+        n.keys(":10<CR><BP>")
+        n.keys("<leader>dl")
+        n.wait("return require('dap').session() ~= nil", 15, "re-attached")
+        time.sleep(2.5)
+        c.check(n.lua("local s = require('dap').session() return s ~= nil and s.stopped_thread_id == nil"), "re-attach does not stop at the old breakpoint")
+        n.keys("<leader>dt")
+        wait_no_session(n, 20)
+        bad, _ = errors_in_messages(n)
+        c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+
+# ---------------------------------------------------------------- gap 7 data breakpoints (2026-12-17)
+WATCHAPP = os.path.realpath(FX) + "/gowatch"  # real path: see ENVAPP
+WATCH_MAIN = """package main
+
+import "fmt"
+
+type Acct struct {
+	Name    string
+	Balance int
+}
+
+var total int
+
+func deposit(a *Acct, n int) {
+	a.Balance += n
+}
+
+func counter() int {
+	c := 0
+	for j := 0; j < 3; j++ {
+		c += j // inner
+	}
+	return c
+}
+
+func main() {
+	c := 100
+	a := &Acct{Name: "x"}
+	fmt.Println("start", c) // bp
+	for i := 0; i < 3; i++ {
+		deposit(a, 10)
+		total += i
+	}
+	fmt.Println(a.Balance, total, counter())
+	fmt.Println("end") // end
+	c++
+	fmt.Println(c)
+}
+"""
+
+
+def wline(tag):
+    return [i + 1 for i, l in enumerate(WATCH_MAIN.splitlines()) if l.endswith("// " + tag)][0]
+
+
+def make_watchapp():
+    import shutil, subprocess
+    shutil.rmtree(WATCHAPP, ignore_errors=True)
+    os.makedirs(WATCHAPP + "/.vscode")
+    with open(WATCHAPP + "/go.mod", "w") as f:
+        f.write("module example.com/gowatch\n\ngo 1.25\n")
+    with open(WATCHAPP + "/main.go", "w") as f:
+        f.write(WATCH_MAIN)
+    with open(WATCHAPP + "/.vscode/launch.json", "w") as f:
+        json.dump({"version": "0.2.0", "configurations": [
+            {"name": "watchapp", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}"}]}, f, indent=2)
+    with open(WATCHAPP + "/.gitignore", "w") as f:
+        f.write("__debug_bin*\n")
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=WATCHAPP, check=True)
+
+
+def dbps(n):
+    return n.lua("return vim.tbl_map(function(e) return e.expr end, require('debugging.data_breakpoints').list())") or []
+
+
+def press_b_on(n, pat, ft="dapui_scopes"):
+    row = panel_cursor(n, ft, pat)
+    if row:
+        n.keys("b", settle=0.2)
+    return row
+
+
+def expand_row(n, pat, ft="dapui_scopes"):
+    if panel_cursor(n, ft, pat):
+        n.keys("l", settle=0.2)
+        time.sleep(0.6)
+
+
+def wait_data_stop(n, fn, timeout=20):
+    n.wait("local s=require('dap').session() return s and s.stopped_thread_id ~= nil and s.current_frame ~= nil "
+           f"and s.current_frame.name:find('{fn}', 1, true) ~= nil and true or false", timeout, f"data stop in {fn}")
+    time.sleep(0.6)
+
+
+def notes_text(n):
+    return n.messages() + "\n" + "\n".join(x["msg"] for x in notif_history(n))
+
+
+@test("go/data-breakpoints")
+def _(c):
+    make_watchapp()
+    clean_bp_store()
+    c.n = n = open_nvim(WATCHAPP, ["main.go"])
+    n.keys(f":{wline('bp')}<CR><BP>")
+    pick_config(n, "watchapp")
+    wait_stopped(n, line=wline("bp"))
+    c.check(n.lua("return require('dap').session().capabilities.supportsDataBreakpoints") is True, "Delve reports data breakpoint support")
+    # The key: buffer-local b in Variables / Watches, nothing global.
+    maps = n.lua("""local out = {} for _, b in ipairs(vim.api.nvim_list_bufs()) do local ft = vim.bo[b].filetype
+      if ft == 'dapui_scopes' or ft == 'dapui_watches' then for _, m in ipairs(vim.api.nvim_buf_get_keymap(b, 'n')) do
+      if m.lhs == 'b' then out[ft] = m.desc end end end end
+      out.global = vim.fn.maparg('b', 'n') out.global_gb = vim.fn.maparg('B', 'n') return out""")
+    c.check(maps.get("dapui_scopes") == "Break on Value Change", "b in Variables is Break on Value Change", maps)
+    c.check(maps.get("global") == "" and maps.get("global_gb") == "", "no global b / B mapping is touched", maps)
+
+    # Watch a struct field through a pointer: stops where it is written, in another function.
+    expand_row(n, " a = ")
+    c.shot("data_tree")
+    row = press_b_on(n, "Balance = ")
+    c.check(row is not None, "the Balance row is in Variables", panel_text(n, "dapui_scopes")[:600])
+    n.wait("return #require('debugging.data_breakpoints').list() == 1", 10, "data bp set")
+    c.check(dbps(n) == ["(*a).Balance"], "b adds a data breakpoint on the row's expression, (*a).Balance", dbps(n))
+    c.check("Break when (*a).Balance changes" in notes_text(n), "it says what it watches")
+    n.lua("_G.__e2e_reasons = {} require('dap').listeners.after.event_stopped.e2e = function(_, b) table.insert(_G.__e2e_reasons, b.reason) end")
+    n.keys("<leader>dC", settle=0.3)
+    wait_data_stop(n, "deposit")
+    c.shot("data_stop")
+    reasons = n.lua("return _G.__e2e_reasons")
+    c.check(reasons == ["data breakpoint"], "Delve stops with reason 'data breakpoint'", reasons)
+    c.check(n.lua("return require('dap').session().current_frame.line") == 14, "the stop is on the line after the write (a.Balance += n)")
+    c.check("Value changed: (*a).Balance" in notes_text(n), "a message names the value that changed")
+    # Next write stops again.
+    n.keys("<leader>dC", settle=0.3)
+    n.wait("local s=require('dap').session() return s and s.stopped_thread_id ~= nil and true or false", 20, "second data stop")
+    time.sleep(0.6)
+    ev = n.lua("local s=require('dap').session() local f=s.current_frame return {f.name, s.stopped_thread_id ~= nil}")
+    c.check("deposit" in ev[0], "the second write stops again", ev)
+    # The breakpoint list shows it.
+    n.keys("<leader>dM")
+    scr = n.wait_screen(r"on change: \(\*a\)\.Balance", 8, "list row")
+    c.check("on change: (*a).Balance" in scr, "<leader>dM lists the data breakpoint", scr[-800:])
+    n.keys("<Esc>", settle=0.3)
+    n.keys("<Esc>", settle=0.3)
+    # b on the same value (same expression, from deposit's frame) removes it.
+    expand_row(n, " a = ")
+    press_b_on(n, "Balance = ")
+    n.wait("return #require('debugging.data_breakpoints').list() == 0", 10, "data bp removed")
+    c.check("Stopped watching (*a).Balance" in notes_text(n), "b again removes it")
+    c.check(n.lua("return require('dap').listeners.after.event_stopped.debugging_data_breakpoints == nil"), "its stop listener is gone with the last one")
+
+    # A string cannot be watched: the message passes Delve's reason on, nothing is kept.
+    n.keys("<leader>dO", settle=0.3)  # step out to main
+    n.wait("local s=require('dap').session() return s and s.stopped_thread_id ~= nil and s.current_frame.name == 'main.main'", 20, "back in main")
+    time.sleep(0.6)
+    expand_row(n, " a = ")
+    press_b_on(n, "Name = ")
+    time.sleep(1.2)
+    c.check(dbps(n) == [], "a string field is not kept", dbps(n))
+    c.check("can not watch variable of type string" in notes_text(n), "the refusal says why", notes_text(n)[-400:])
+
+    # A Watches header works too: watch `total`, b on it, the write in main stops.
+    n.lua("require('dapui').elements.watches.add('total')")
+    time.sleep(0.8)
+    press_b_on(n, "total", ft="dapui_watches")
+    n.wait("return #require('debugging.data_breakpoints').list() == 1", 10, "watch header data bp")
+    c.check(dbps(n) == ["total"], "b on a Watches header watches its expression", dbps(n))
+    n.keys("<leader>dC", settle=0.3)
+    wait_data_stop(n, "main.main")
+    c.check(n.lua("return _G.__e2e_reasons[#_G.__e2e_reasons]") == "data breakpoint", "the write to total stops in main")
+    # Right-click in Variables offers the entry while stopped.
+    n.lua("vim.o.pumblend = 0")
+    pos = n.lua("""for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == 'dapui_scopes' then
+      local p = vim.fn.screenpos(w, 2, 3) return { p.row, p.col } end end""")
+    n.mouse(pos[0], pos[1], "right")
+    time.sleep(0.6)
+    scr = n.screen()
+    c.shot("data_menu")
+    c.check("Break on Value Change" in scr, "right-click in Variables offers Break on Value Change", scr[-1500:])
+    n.keys("<Esc>", settle=0.3)
+    press_b_on(n, "total", ft="dapui_watches")
+    n.wait("return #require('debugging.data_breakpoints').list() == 0", 10, "watch header data bp removed")
+    c.check("Stopped watching total" in notes_text(n), "b on the header again removes it")
+
+    # A stack local going out of scope: removed at the next stop, not moved to main's own `c`.
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    n.keys(f":{wline('bp')}<CR><BP>")  # line bp off
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    n.keys(f":{wline('inner')}<CR><BP>")
+    n.keys(f":{wline('end')}<CR><BP>")
+    n.keys("<leader>dC", settle=0.3)
+    wait_stopped(n, line=wline("inner"), fn="counter")
+    press_b_on(n, " c = ")
+    n.wait("return #require('debugging.data_breakpoints').list() == 1", 10, "c watched")
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    n.keys(f":{wline('inner')}<CR><BP>")  # line bp in counter off: only the data bp stops now
+    hits = 0
+    for _ in range(6):
+        n.keys("<leader>dC", settle=0.3)
+        n.wait("local s=require('dap').session() return s == nil or (s.stopped_thread_id ~= nil and s.current_frame ~= nil) and true or false", 20, "next stop")
+        time.sleep(0.6)
+        f = n.lua("local s=require('dap').session() return s and {s.current_frame.name, s.current_frame.line} or nil")
+        if not f or f[0] != "main.counter":
+            break
+        hits += 1
+    c.check(hits == 3, "the local's 3 writes stop in counter", hits)
+    c.check(f == ["main.main", wline("end")], "then the line breakpoint after counter returned", f)
+    c.check(dbps(n) == [], "the out-of-scope watch is removed at that stop", dbps(n))
+    c.check("Data breakpoint removed: c (out of scope)" in notes_text(n), "with a message: it went out of scope (Delve gave it a new id)", notes_text(n)[-400:])
+    # main's own `c` is written next (c++): it must NOT stop there.
+    n.keys("<leader>dC", settle=0.3)
+    wait_no_session(n, 30)
+    c.check(True, "c++ in main did not stop (the program ran to the end)")
+    c.check(dbps(n) == [], "nothing kept after the session")
+    # No session: b explains.
+    n.lua("require('debugging.data_breakpoints').toggle()")
+    time.sleep(0.3)
+    c.check("Break on Value Change: no debug session" in notes_text(n), "b without a session says so")
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+
+# ---------------------------------------------------------------- gap 8 goroutine filter (2026-12-17)
+GFAPP = os.path.realpath(FX) + "/gofilter"  # real path: see ENVAPP
+GF_MAIN = """package main
+
+import (
+	"fmt"
+	"time"
+)
+
+func worker(id int, ch chan int) {
+	<-ch
+	fmt.Println("worker", id)
+}
+
+func poller() {
+	for {
+		time.Sleep(time.Hour)
+	}
+}
+
+func main() {
+	ch := make(chan int)
+	for i := 0; i < 3; i++ {
+		go worker(i, ch)
+	}
+	for i := 0; i < 2; i++ {
+		go poller()
+	}
+	time.Sleep(200 * time.Millisecond)
+	fmt.Println("ready") // bp
+	close(ch)
+	time.Sleep(100 * time.Millisecond)
+}
+"""
+GF_BP = [i + 1 for i, l in enumerate(GF_MAIN.splitlines()) if l.endswith("// bp")][0]
+
+
+def make_gfapp():
+    import shutil, subprocess
+    shutil.rmtree(GFAPP, ignore_errors=True)
+    os.makedirs(GFAPP + "/.vscode")
+    with open(GFAPP + "/go.mod", "w") as f:
+        f.write("module example.com/gofilter\n\ngo 1.25\n")
+    with open(GFAPP + "/main.go", "w") as f:
+        f.write(GF_MAIN)
+    with open(GFAPP + "/.vscode/launch.json", "w") as f:
+        json.dump({"version": "0.2.0", "configurations": [
+            {"name": "gfapp", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}"}]}, f, indent=2)
+    with open(GFAPP + "/.gitignore", "w") as f:
+        f.write("__debug_bin*\n")
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=GFAPP, check=True)
+
+
+def goroutine_rows(n):
+    return [l for l in panel_text(n, "dapui_stacks").splitlines() if re.search(r"goroutine\s+\d+", l, re.I)]
+
+
+def stacks_winbar(n):
+    return n.lua("for _, w in ipairs(vim.api.nvim_list_wins()) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype == 'dapui_stacks' then return vim.wo[w].winbar end end return ''") or ""
+
+
+def fresh_rows(n):
+    """Goroutine rows after asking Delve again (nvim-dap's update_threads) and redrawing the panel:
+    what Delve really filters, not what the panel last drew."""
+    n.lua("local s = require('dap').session() s.dirty.threads = true s:update_threads(function() require('dapui').update_render({}) end)")
+    time.sleep(1.0)
+    names = n.lua("local s = require('dap').session() local out = {} for _, t in pairs(s.threads) do out[#out + 1] = t.name end return out")
+    return goroutine_rows(n), names
+
+
+def filter_to(n, text):
+    panel_cursor(n, "dapui_stacks", "oroutine")
+    n.keys("f", settle=0.2)
+    n.wait_screen(r"Goroutine filter", 5, "filter prompt")
+    n.keys("<C-u>" + text + "<CR>", settle=0.3)
+    time.sleep(1.2)
+
+
+@test("go/goroutine-filter")
+def _(c):
+    make_gfapp()
+    clean_bp_store()
+    c.n = n = open_nvim(GFAPP, ["main.go"])
+    n.keys(f":{GF_BP}<CR><BP>")
+    pick_config(n, "gfapp")
+    wait_stopped(n, line=GF_BP)
+    time.sleep(0.8)
+    maps = n.lua("""local out = {} for _, b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype == 'dapui_stacks' then
+      for _, m in ipairs(vim.api.nvim_buf_get_keymap(b, 'n')) do if m.lhs == 'f' or m.lhs == 'F' then out[m.lhs] = m.desc end end end end
+      out.global_f = vim.fn.maparg('f', 'n') out.global_F = vim.fn.maparg('F', 'n') return out""")
+    c.check(maps.get("f") == "Filter goroutines" and maps.get("F") == "Clear goroutine filter", "f / F are Call Stack keys", maps)
+    c.check(maps.get("global_f") == "" and maps.get("global_F") == "", "global f / F untouched", maps)
+    all_rows = goroutine_rows(n)
+    c.check(len(all_rows) >= 6, "unfiltered Call Stack lists every goroutine", all_rows)
+    hint = stacks_winbar(n)
+
+    filter_to(n, "worker")
+    c.shot("filter_worker")
+    rows = goroutine_rows(n)
+    c.check(len(rows) == 3 and all("worker" in r for r in rows), "plain text keeps the 3 goroutines started by worker", rows)
+    msgs = n.messages()
+    c.check("Goroutines: 3 shown (-with startloc worker)" in msgs, "a message gives the count and the Delve filter", msgs[-300:])
+    wb = stacks_winbar(n)
+    c.check("filter: worker · stopped hidden" in wb, "the title shows the filter and that the stopped goroutine is hidden", wb)
+
+    # Stepping with a filter on: still follows the stopped goroutine.
+    n.keys("<leader>do", settle=0.3)
+    wait_stopped(n, line=GF_BP + 1)
+    c.check(len(goroutine_rows(n)) == 3, "the filter stays across a step", goroutine_rows(n))
+    c.check(n.lua("return require('dap').session().current_frame.name") == "main.main", "stepping still follows main")
+
+    filter_to(n, "poller")
+    c.check(len(goroutine_rows(n)) == 2, "another filter: the 2 pollers", goroutine_rows(n))
+    # No match: reported, previous filter kept.
+    filter_to(n, "-with userloc zz_nomatch")
+    c.check('"-with userloc zz_nomatch": no goroutine matches' in n.messages(), "no match is reported", n.messages()[-300:])
+    rows, names = fresh_rows(n)
+    c.check(len(rows) == 2 and len(names) == 2 and "filter: poller" in stacks_winbar(n), "and the previous filter stays (in Delve too)", (rows, names, stacks_winbar(n)))
+    c.check(not any("Dummy" in r for r in panel_text(n, "dapui_stacks").splitlines()), "Delve's 'Dummy' placeholder never shows")
+    # Bad syntax: Delve's error is reported, previous filter kept.
+    filter_to(n, "-bogus x")
+    c.check("wrong argument" in n.messages(), "a filter Delve cannot parse is reported with its error", n.messages()[-300:])
+    rows, names = fresh_rows(n)
+    c.check(len(rows) == 2 and len(names) == 2, "and the previous filter stays (in Delve too)", (rows, names))
+    # Esc in the prompt changes nothing.
+    panel_cursor(n, "dapui_stacks", "oroutine")
+    n.keys("f", settle=0.2)
+    n.wait_screen(r"Goroutine filter", 5, "filter prompt")
+    n.keys("<Esc>", settle=0.3)
+    n.keys("<Esc>", settle=0.5)
+    c.check(len(goroutine_rows(n)) == 2, "Esc keeps the filter", goroutine_rows(n))
+    # F clears.
+    panel_cursor(n, "dapui_stacks", "oroutine")
+    n.keys("F", settle=0.3)
+    time.sleep(1.2)
+    c.check(len(goroutine_rows(n)) == len(all_rows), "F lists every goroutine again", goroutine_rows(n))
+    c.check(stacks_winbar(n) == hint, "and the title is back to the hint", stacks_winbar(n))
+    c.check("Goroutine filter cleared" in n.messages(), "F says so")
+
+    # A filter ends with the session.
+    filter_to(n, "worker")
+    n.keys("<leader>dC", settle=0.3)
+    wait_no_session(n, 30)
+    time.sleep(0.5)
+    c.check("filter:" not in stacks_winbar(n), "the title note goes with the session", stacks_winbar(n))
+    c.check(n.lua("return require('debugging.goroutine_filter').current()") == "", "no filter kept")
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    pick_config(n, "gfapp")
+    wait_stopped(n, line=GF_BP)
+    time.sleep(0.8)
+    c.check(len(goroutine_rows(n)) == len(all_rows), "a new session starts unfiltered", goroutine_rows(n))
+    n.keys("<leader>dt")
+    wait_no_session(n, 20)
+    n.lua("require('debugging.goroutine_filter').prompt()")
+    time.sleep(0.3)
+    c.check("Goroutine filter: needs a Go debug session" in n.messages(), "f without a session says so")
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+
 if __name__ == "__main__":
     rep = int(os.environ.get("REPEAT", "1"))
     only = sys.argv[1:] or None

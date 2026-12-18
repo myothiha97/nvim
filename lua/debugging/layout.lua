@@ -185,7 +185,7 @@ end
 -- of the 46-column sidebar (fit_hint drops items from the end).
 local TITLES = {
   dapui_scopes = { "VARIABLES", "h/l fold · e edit · w watch · y copy" },
-  dapui_stacks = { "CALL STACK", "h/l fold/open · t runtime · y copy" },
+  dapui_stacks = { "CALL STACK", "h/l fold/open · t runtime · y copy · f filter" },
   dapui_watches = { "WATCHES", "i add · e edit · d del · h/l fold · y copy" },
   dapui_breakpoints = { "BREAKPOINTS", "o open · t enable/disable · d remove" },
   dapui_console = { "TERMINAL", "" },
@@ -251,17 +251,40 @@ local function drop_float_close_keys(win, buf)
   end
 end
 
+-- A note that replaces a panel's hint while it applies, e.g. Call Stack's
+-- "filter: …" (goroutine_filter.lua). nil = the normal hint.
+local notes = {} ---@type table<string, string>
+
 local function decorate(win, buf)
   local ft = vim.bo[buf].filetype
   local title = TITLES[ft]
   if title and vim.api.nvim_win_get_config(win).relative == "" then
-    local hint = fit_hint(title[1], title[2], vim.api.nvim_win_get_width(win))
-    vim.wo[win].winbar = ("%%#Title# %s %%#Comment# %s"):format(title[1], hint)
+    local width = vim.api.nvim_win_get_width(win)
+    if notes[ft] then
+      -- Cut to the room after the title, so the title itself is never pushed out.
+      local room = math.max(0, width - vim.fn.strdisplaywidth(title[1]) - 3)
+      local text = vim.fn.strcharpart(notes[ft], 0, room)
+      vim.wo[win].winbar = ("%%#Title# %s %%#WarningMsg# %s"):format(title[1], (text:gsub("%%", "%%%%")))
+    else
+      local hint = fit_hint(title[1], title[2], width)
+      vim.wo[win].winbar = ("%%#Title# %s %%#Comment# %s"):format(title[1], hint)
+    end
   end
   if ft == "dapui_scopes" or ft == "dapui_stacks" or ft == "dapui_watches" then
     vim.wo[win].winfixwidth = true
   elseif ft == "dap-repl" or ft == "dapui_console" then
     vim.wo[win].winfixheight = true
+  end
+end
+
+-- Show `text` instead of the hint in every window of panel `ft`; nil restores it.
+function M.set_note(ft, text)
+  notes[ft] = text
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    local buf = vim.api.nvim_win_get_buf(win)
+    if vim.bo[buf].filetype == ft then
+      decorate(win, buf)
+    end
   end
 end
 
