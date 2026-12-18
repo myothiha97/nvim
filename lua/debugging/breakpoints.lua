@@ -312,7 +312,8 @@ function M.is_muted()
 end
 
 -- Mute All / Unmute (JetBrains "Mute Breakpoints"): line breakpoints in open
--- files and function breakpoints stop being sent; individually disabled
+-- files and function breakpoints stop being sent, and Break on Value Change
+-- watches are muted (debugging/data_breakpoints.lua); individually disabled
 -- breakpoints stay disabled after unmuting. Breakpoints added while muted
 -- are active (unlike JetBrains, which mutes those too).
 function M.toggle_mute()
@@ -355,6 +356,10 @@ function M.toggle_mute()
     delve.fn_breakpoints, muted_fns = muted_fns, nil
   end
   muted = not muted
+  local data = package.loaded["debugging.data_breakpoints"] -- not loaded = no watches
+  if data then
+    count = count + data.set_muted(muted)
+  end
   each_session(function(session)
     if session.capabilities.supportsFunctionBreakpoints and (#delve.fn_breakpoints > 0 or (muted_fns and #muted_fns > 0)) then
       delve.sync_fn_breakpoints(session)
@@ -534,14 +539,18 @@ function M.clear_buffer()
   vim.notify(("Cleared %d breakpoint%s"):format(n, n == 1 and "" or "s"))
 end
 
--- Clear everything for this project: loaded files, unloaded saved files and
--- function breakpoints.
+-- Clear everything for this project: loaded files, unloaded saved files,
+-- function breakpoints and Break on Value Change watches.
 function M.clear_all()
   require("dap").clear_breakpoints()
   vim.fn.sign_unplace(GROUP)
   disabled, muted, muted_fns = {}, false, nil
   require("debugging.delve").fn_breakpoints = {}
   require("debugging.delve").sync_fn_breakpoints()
+  local data = package.loaded["debugging.data_breakpoints"]
+  if data then
+    data.clear()
+  end
   load()
   cache.files, cache.functions = {}, {}
   write(cache)

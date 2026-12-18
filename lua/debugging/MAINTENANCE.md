@@ -89,7 +89,9 @@ keeps the goroutines STARTED by a matching function (`worker` =
 title shows the filter while set, and says "stopped hidden" when the stopped
 goroutine does not match (Delve then leaves it out; stepping still follows it).
 A filter that matches nothing, or that Delve cannot parse, is reported and the
-previous one stays. Session only.
+previous one stays. The title is worked out again after every stop. Restart
+keeps the filter (the session's config carries it, as `goroutineFilters`); a
+new session starts without one.
 
 Per project, add to that launch.json configuration:
 `"goroutineFilters": "-with userloc main"` (only goroutines running your code).
@@ -113,6 +115,13 @@ Known Delve behaviour, not bugs:
 - Calling your own functions in Evaluate / Watches fails; type `call f(x)` in
   the REPL instead.
 - Set next statement, restart frame, smart step into: Delve can't, in any IDE.
+- Delve cuts a value at 256 bytes in panel rows. `K`, mouse hover, `y` and the
+  Variables `K` ask again for the whole value (`hover.lua` `M.full`).
+- A Break on Value Change watch ends with Restart: Delve drops every watch when
+  it relaunches the program, so the list says so and empties.
+- Mute All / Clear Project pressed while the program runs: Delve refuses watch
+  changes then, so they apply at the next stop. If that stop is the muted or
+  cleared watch itself, the program resumes by itself, with a message.
 
 ## 5. Breakpoints missing or on the wrong line
 
@@ -168,6 +177,10 @@ Others:
   in `delve.lua` (remote configs then go to nvim-dap-go's adapter again, which cannot reach them).
 - Stop on a remote dlv clears breakpoints and resumes first: empty `RELEASE_REMOTE` in `controls.lua`
   (Stop then only detaches; the program stays halted with its breakpoints, as Delve leaves it).
+- Restart clears nvim-dap's stop state before an in-place restart: delete the `forget_stop` call in
+  `controls.lua` `M.restart` (a breakpoint on another goroutine after Restart is then skipped again).
+- Full values for cut ones in `K` / hover: return `false` from `M.is_cut` in `hover.lua`.
+- Short generic names (`Store[…]`) in Call Stack rows: make `short_fn` in `stacks.lua` return `name`.
 - `envFile` in launch.json: remove the `if config.envFile ~= nil` block in `delve.lua` `M.on_config`
   (Delve then ignores the key and the program starts without the file's variables).
 

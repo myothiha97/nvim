@@ -252,7 +252,8 @@ function M.reset()
 end
 
 -- Lines for the float on buffer row `row` (0-based), or nil when no inline
--- value is shown there.
+-- value is shown there. Second result: the lines whose value Delve cut
+-- (debugging/hover.lua M.is_cut), { [line index] = variable }.
 function M.lines(buf, row)
   local ns = api.nvim_get_namespaces()["nvim-dap-virtual-text"]
   if not ns then
@@ -260,21 +261,28 @@ function M.lines(buf, row)
   end
   local marks = api.nvim_buf_get_extmarks(buf, ns, { row, 0 }, { row, -1 }, { details = true })
   local recorded = full[buf] and full[buf][row] or {}
-  local out, seen = {}, {}
+  local out, seen, cut = {}, {}, {}
   for _, mark in ipairs(marks) do
     for _, chunk in ipairs(mark[4].virt_text or {}) do
       -- Inline text is `name: value` plus ", " between values on one line;
       -- the plugin's error / info marks (exception message) have no name.
       local text = vim.trim(chunk[1]):gsub(",$", "")
       local name = text:match("^([^%s:]+): ")
-      local line = name and recorded[name] and M.full_text(recorded[name]) or text
+      local variable = name and recorded[name]
+      local line = variable and M.full_text(variable) or text
       if line ~= "" and not seen[line] then
         seen[line] = true
         out[#out + 1] = line
+        if variable and variable.evaluateName and require("debugging.hover").is_cut(variable.value) then
+          cut[#out] = variable
+        end
       end
     end
   end
-  return #out > 0 and out or nil
+  if #out == 0 then
+    return nil
+  end
+  return out, cut
 end
 
 -- K on a code line. Returns false when no session is stopped, so the caller
@@ -286,13 +294,40 @@ function M.peek()
   if not (s and s.stopped_thread_id) then
     return false
   end
-  local buf = api.nvim_get_current_buf()
-  local lines = M.lines(buf, api.nvim_win_get_cursor(0)[1] - 1)
+  local buf, win = api.nvim_get_current_buf(), api.nvim_get_current_win()
+  local cursor = api.nvim_win_get_cursor(0)
+  local lines, cut = M.lines(buf, cursor[1] - 1)
   if not lines then
     vim.notify(M.NO_VALUES, vim.log.levels.INFO)
     return true
   end
-  M.show(lines, vim.bo[buf].filetype)
+  -- Values Delve cut are fetched in full first (one request each, usually
+  -- none); the float opens only if the cursor is still where K was pressed.
+  local pending = vim.tbl_count(cut)
+  local function done()
+    pending = pending - 1
+    if pending > 0 then
+      return
+    end
+    if api.nvim_get_current_win() == win and api.nvim_win_get_buf(win) == buf then
+      local now = api.nvim_win_get_cursor(win)
+      if now[1] == cursor[1] and now[2] == cursor[2] then
+        M.show(lines, vim.bo[buf].filetype)
+      end
+    end
+  end
+  if pending == 0 then
+    M.show(lines, vim.bo[buf].filetype)
+    return true
+  end
+  for i, variable in pairs(cut) do
+    require("debugging.hover").full(s, variable.evaluateName, function(value)
+      if value then
+        lines[i] = M.full_text(vim.tbl_extend("force", variable, { value = value }))
+      end
+      done()
+    end)
+  end
   return true
 end
 

@@ -119,6 +119,21 @@ local function parse_name(name)
   return id, (fn:gsub(" %(Thread %d+%)$", "")), vim.trim(labels)
 end
 
+-- A generic function's frame is named after the compiler's shape types:
+-- `store.(*Store[go.shape.string,go.shape.struct { ...every field... }]).Get`,
+-- which filled the row with noise. The row shows `store.(*Store[…]).Get`
+-- (GoLand style); K on the row still has Delve's full name. %b[] matches
+-- balanced brackets, so `[]string` inside the struct does not end the group.
+-- Rows without `go.shape.` skip the gsub.
+local function short_fn(name)
+  if not name:find("go.shape.", 1, true) then
+    return name
+  end
+  return (name:gsub("%b[]", function(group)
+    return group:find("go.shape.", 1, true) and "[…]" or nil
+  end))
+end
+
 local M = {}
 
 -- What the last render drew per buffer line, for the K / hover float:
@@ -269,7 +284,7 @@ function M.new(client, send_ready)
       canvas:write(string.rep(" ", indent))
       canvas:write("  ")
       canvas:write(
-        cell(frame.name, name_w),
+        cell(short_fn(frame.name), name_w),
         { group = dim and "DebugStackSubtle" or is_current and "DapUICurrentFrameName" or "DapUIFrameName" }
       )
       if file_w > 0 then
@@ -326,6 +341,7 @@ function M.new(client, send_ready)
         local gid, fn, labels = parse_name(thread.name)
         local label = gid and ("Goroutine " .. rcell(gid, id_w) .. "  ") or ""
         local name = fn .. (labels ~= "" and ("  " .. labels) or "")
+        local shown = short_fn(fn) .. (labels ~= "" and ("  " .. labels) or "")
 
         -- Fold icon, ● for the stopped one, label, function, status at the
         -- right edge. The status drops to its short form, then away, before
@@ -347,7 +363,7 @@ function M.new(client, send_ready)
         canvas:write(open and config.icons.expanded or config.icons.collapsed, { group = "DapUIDecoration" })
         canvas:write(" ")
         canvas:write(is_stopped and "● " or "  ", { group = "DebugStackStopped" })
-        canvas:write(label .. cell(name, name_w), { group = is_stopped and "DapUIStoppedThread" or "DapUIThread" })
+        canvas:write(label .. cell(shown, name_w), { group = is_stopped and "DapUIStoppedThread" or "DapUIThread" })
         if state ~= "" then
           canvas:write(" " .. state, { group = is_stopped and "DebugStackStopped" or "DebugStackStatus" })
         end

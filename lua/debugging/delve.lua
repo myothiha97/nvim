@@ -167,9 +167,16 @@ local function route_remote(adapter_type)
       -- max_retries: nvim-dap retries a refused connect every 250 ms, 14 times by
       -- default, to wait for a dlv IT just spawned. A remote server is already
       -- up, so a wrong port fails after about a second instead of 3.5.
+      -- `localhost` is sent as 127.0.0.1: nvim-dap connects to the FIRST
+      -- address the name resolves to, on macOS that is ::1, and a dlv on
+      -- `--listen=127.0.0.1:port` (its default host, and the safe form)
+      -- answers on IPv4 only, so the name was refused (ECONNREFUSED) where the
+      -- IP worked. vscode-go defaults to 127.0.0.1 the same way. A dlv on
+      -- IPv6 only takes `[::1]:port`.
+      local host = config.host or "127.0.0.1"
       callback({
         type = "server",
-        host = config.host or "127.0.0.1",
+        host = host == "localhost" and "127.0.0.1" or host,
         port = tonumber(config.port) or 2345,
         options = { max_retries = 4 },
       })

@@ -10,8 +10,14 @@
 -- Context "hover" tells the adapter not to run side effects (Delve doesn't
 -- call functions for it).
 --
+-- Delve cuts a composite value at 256 bytes plus "..." in every context but
+-- "clipboard" (maxVarValueLen, Delve 1.27.2), so a big struct ended
+-- mid-field. A value cut that way is asked for again in the "clipboard"
+-- context, which Delve fills in full and runs no functions for (M.full, also
+-- used by K on a code line, debugging/inline.lua).
+--
 -- Cost: one DAP `evaluate` request per hover that already passed
--- mouse-hover's delay; nothing per mouse move. To dig into nested values use
+-- mouse-hover's delay, two when the value was cut; nothing per mouse move. To dig into nested values use
 -- right-click -> Evaluate (expandable dap-ui float).
 
 local M = {}
@@ -35,6 +41,26 @@ function M.is_name(bufnr, row, col)
   end
   local text = vim.api.nvim_buf_get_lines(bufnr, row, row + 1, false)[1] or ""
   return text:sub(col + 1, col + 1):match("[%a_]") ~= nil
+end
+
+-- True for a value Delve cut: exactly 256 bytes + "...". The exact length
+-- keeps other adapters' own previews ("…", other lengths) out of it.
+function M.is_cut(value)
+  return type(value) == "string" and #value == 259 and value:sub(-3) == "..."
+end
+
+-- The full value of `expr` in the current frame: on_done(result), or
+-- on_done(nil) when the adapter has no "clipboard" context or fails.
+function M.full(session, expr, on_done)
+  if not (session.capabilities or {}).supportsClipboardContext then
+    on_done(nil)
+    return
+  end
+  session:evaluate({ expression = expr, context = "clipboard" }, function(err, resp)
+    vim.schedule(function()
+      on_done(not err and resp and resp.result or nil)
+    end)
+  end)
 end
 
 local function expression(text, s, e)
@@ -61,24 +87,33 @@ function M.request(bufnr, line, s, e, on_result)
   local text = vim.api.nvim_buf_get_lines(bufnr, line - 1, line, false)[1] or ""
   local expr = expression(text, s, e)
   local ft = vim.bo[bufnr].filetype
+  local function render(resp)
+    -- Same reading as the panel rows (debugging/values.lua), VS Code-style
+    -- `expr = type value`: the type only when Delve's value carries it, an
+    -- error shows its message, slices len/cap. Not cut: the float wraps,
+    -- and the whole value is what a hover is for.
+    local values = require("debugging.values")
+    local typ = values.type_text(resp.type, 200, resp.result)
+    local value = values.value_text(resp.type, resp.result, math.huge, (resp.variablesReference or 0) > 0)
+    -- Values can span lines (strings, some adapters' structs).
+    local lines = vim.split(expr .. " = " .. (typ ~= "" and (typ .. " ") or "") .. value, "\n", { plain = true })
+    table.insert(lines, 1, "```" .. ft)
+    table.insert(lines, "```")
+    on_result(lines)
+  end
   session:evaluate({ expression = expr, context = "hover" }, function(err, resp)
     vim.schedule(function()
       if err or not resp or not resp.result or resp.result == "" then
         on_result(nil)
         return
       end
-      -- Same reading as the panel rows (debugging/values.lua), VS Code-style
-      -- `expr = type value`: the type only when Delve's value carries it, an
-      -- error shows its message, slices len/cap. Not cut: the float wraps,
-      -- and the whole value is what a hover is for.
-      local values = require("debugging.values")
-      local typ = values.type_text(resp.type, 200, resp.result)
-      local value = values.value_text(resp.type, resp.result, math.huge, (resp.variablesReference or 0) > 0)
-      -- Values can span lines (strings, some adapters' structs).
-      local lines = vim.split(expr .. " = " .. (typ ~= "" and (typ .. " ") or "") .. value, "\n", { plain = true })
-      table.insert(lines, 1, "```" .. ft)
-      table.insert(lines, "```")
-      on_result(lines)
+      if not M.is_cut(resp.result) then
+        render(resp)
+        return
+      end
+      M.full(session, expr, function(full)
+        render(vim.tbl_extend("force", resp, { result = full or resp.result }))
+      end)
     end)
   end)
   return true

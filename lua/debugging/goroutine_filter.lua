@@ -23,7 +23,15 @@
 --   * the stopped goroutine does not match: Delve leaves it out (it keeps it
 --     only when its 1024-goroutine cap is hit). The title says so; Variables,
 --     stepping and the editor still follow it.
--- The title shows the filter while one is set (layout.lua). Session only.
+-- The title shows the filter while one is set (layout.lua), and is worked out
+-- again from every goroutine list Delve sends after a stop (no extra
+-- request), so "stopped hidden" follows each step and continue.
+--
+-- Restart: nvim-dap sends the session's config with the restart, and Delve
+-- takes its settings from it again, which dropped the filter while the title
+-- still showed it. The session's config carries the filter
+-- (`goroutineFilters`, a copy, so Run Last and launch.json keep theirs), so
+-- Restart keeps it. A new session starts without one.
 -- Rollback: delete the `f` / `F` lines in stacks.lua `M.setup`.
 
 local M = {}
@@ -32,7 +40,8 @@ local ID = "debugging_goroutine_filter"
 local DELVE_ERRORS =
   { "wrong argument", "must be followed by", "unrecognized argument", "needs to be followed", "not enough arguments" }
 
-local state = { session = nil, filter = "" } ---@type { session: table?, filter: string }
+---@type { session: table?, filter: string, typed: string, stopped: integer? }
+local state = { session = nil, filter = "", typed = "", stopped = nil }
 
 local function dap()
   return require("dap")
@@ -42,12 +51,53 @@ local function note(text)
   require("debugging.layout").set_note("dapui_stacks", text)
 end
 
-local function on_end(session)
+-- Short: the sidebar has ~33 columns after "CALL STACK". `typed` is what the
+-- user wrote (plain text stays plain); the message shows Delve's full filter.
+local function title(typed, stopped_listed)
+  if typed == "" then
+    return nil
+  end
+  return "filter: " .. typed .. (stopped_listed and "" or " · stopped hidden")
+end
+
+local function listed(threads, id)
+  for _, t in ipairs(threads or {}) do
+    if t.id == id then
+      return true
+    end
+  end
+  return false
+end
+
+local on_end
+
+-- While a filter is set: the stopped goroutine of the last stop, and the
+-- title from each goroutine list.
+local function track(on)
+  local l = dap().listeners
+  l.after.event_terminated[ID], l.after.event_exited[ID], l.before.disconnect[ID] =
+    on and on_end or nil, on and on_end or nil, on and on_end or nil
+  l.after.event_stopped[ID] = on
+      and function(session, body)
+        if session == state.session then
+          state.stopped = body and body.threadId
+        end
+      end
+    or nil
+  l.after.threads[ID] = on
+      and function(session, err, res)
+        if session == state.session and not err and res then
+          note(title(state.typed, listed(res.threads, state.stopped or session.stopped_thread_id)))
+        end
+      end
+    or nil
+end
+
+function on_end(session)
   if state.session == session then
-    state.session, state.filter = nil, ""
+    state.session, state.filter, state.typed, state.stopped = nil, "", "", nil
     note(nil)
-    local l = dap().listeners
-    l.after.event_terminated[ID], l.after.event_exited[ID], l.before.disconnect[ID] = nil, nil, nil
+    track(false)
   end
 end
 
@@ -94,15 +144,6 @@ local function check(session, done)
   end)
 end
 
--- Short: the sidebar has ~33 columns after "CALL STACK". `typed` is what the
--- user wrote (plain text stays plain); the message shows Delve's full filter.
-local function title(typed, stopped_listed)
-  if typed == "" then
-    return nil
-  end
-  return "filter: " .. typed .. (stopped_listed and "" or " · stopped hidden")
-end
-
 local function apply(session, typed)
   local filter = M.expand(typed)
   local previous = state.session == session and state.filter or ""
@@ -124,20 +165,18 @@ local function apply(session, typed)
         set_filter(session, previous, function() end)
         return
       end
-      state.session, state.filter = session, filter
-      local stopped_listed = false
-      for _, t in ipairs(threads) do
-        stopped_listed = stopped_listed or t.id == session.stopped_thread_id
-      end
-      note(title(vim.trim(typed or ""), stopped_listed))
+      state.session, state.filter, state.typed = session, filter, vim.trim(typed or "")
+      state.stopped = session.stopped_thread_id
+      -- A copy: session.config may be the table Run Last starts from.
+      session.config = vim.tbl_extend("force", session.config, { goroutineFilters = filter })
+      note(title(state.typed, listed(threads, state.stopped)))
       -- Redraw Call Stack from the list Delve now returns. The refetch that
       -- `invalidated` starts (plugins/core.lua) can be drawn before nvim-dap
       -- stores the new list, leaving the panel one filter behind.
       pcall(function()
         require("dapui").update_render({})
       end)
-      local l = dap().listeners
-      l.after.event_terminated[ID], l.after.event_exited[ID], l.before.disconnect[ID] = on_end, on_end, on_end
+      track(filter ~= "")
       vim.notify(
         filter == "" and "Goroutine filter cleared" or ("Goroutines: %d shown (%s)"):format(#threads, filter),
         vim.log.levels.INFO
