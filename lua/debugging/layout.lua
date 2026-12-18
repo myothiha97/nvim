@@ -185,7 +185,7 @@ end
 -- of the 46-column sidebar (fit_hint drops items from the end).
 local TITLES = {
   dapui_scopes = { "VARIABLES", "h/l fold · e edit · w watch · y copy" },
-  dapui_stacks = { "CALL STACK", "h/l fold/open · t runtime · y copy · f filter" },
+  dapui_stacks = { "CALL STACK", "h/l fold/open · t runtime · y copy · f filter · s group" },
   dapui_watches = { "WATCHES", "i add · e edit · d del · h/l fold · y copy" },
   dapui_breakpoints = { "BREAKPOINTS", "o open · t enable/disable · d remove" },
   dapui_console = { "TERMINAL", "" },
