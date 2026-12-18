@@ -26,11 +26,11 @@ Plan and research: `/mnt/project-files/go-debugger/go-debugger-gui-plan.md`
 | `layout.lua` | When panels open/close, which panels, titles, fixed sizes |
 | `mouse.lua` | Click the gutter (sign area or line number) to toggle a breakpoint without moving the cursor; fold cells still fold |
 | `menu.lua` | Right-click menu: debug entries for the clicked line, at most 5, chosen per state (stopped / breakpoint / test file); in test files also Run Test, Run File Tests, Show Test Output (not counted in the 5) |
-| `hover.lua` | While stopped, mouse hover shows the value of the hovered expression (called from `config/mouse-hover.lua`; LSP hover is the fallback) |
+| `hover.lua` | While stopped, mouse hover shows the value of the hovered expression (called from `config/mouse-hover.lua`; LSP hover is the fallback). A value Delve cut at 256 bytes is fetched again in full (`clipboard` context), for `inline.lua` too |
 | `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context); `K` there shows it in a float; `Y` copies the row as an expression; `p` opens `pages.lua` |
 | `inline.lua` | While stopped, `K` on a code line shows its inline values in full in a float, or says the line has none (no session: LSP hover); the float `K` in Variables / Watches uses too |
-| `data_breakpoints.lua` | Break on Value Change: `b` / right-click in Variables / Watches. Delve hardware watchpoints on writes, session only (listed in `<leader>dM`); re-checked on each stop while any exist, so a local that went out of scope is removed instead of moving to another variable |
-| `goroutine_filter.lua` | Call Stack filter: `f` / `F` in Call Stack set / clear Delve's `goroutineFilters` (plain text = start function); checks Delve's answer (no match, parse error: previous filter kept); title note through `layout.lua` `set_note` |
+| `data_breakpoints.lua` | Break on Value Change: `b` / right-click in Variables / Watches. Delve hardware watchpoints on writes, session only (listed in `<leader>dM`), end with Restart; re-checked on each stop while any exist, so a local that went out of scope is removed instead of moving to another variable. Mute All / Clear Project cover them (applied at the next stop when pressed while running) |
+| `goroutine_filter.lua` | Call Stack filter: `f` / `F` in Call Stack set / clear Delve's `goroutineFilters` (plain text = start function); checks Delve's answer (no match, parse error: previous filter kept); title note through `layout.lua` `set_note`, updated on every stop; kept across Restart |
 | `pages.lua` | All Items: `p` on a slice, array or map row in Variables / Watches shows every item in a float, 100 per page (`>` / `<`), past the panel's first 64; closes when the program runs. Finds the row with `copy.lua`'s lookup, so it shares that row's upstream internals |
 | `tree_keys.lua` | `h` / `l` in Variables, Call Stack, Watches and the Evaluate float, like the Snacks explorer; `zM` (Collapse All) in Variables and Call Stack |
 | `values.lua` | How a value reads in a panel row: type only where Delve's value carries it, `len:3, cap:8`, error messages, decimal integers, cut to fit (pure string functions) |
@@ -83,7 +83,7 @@ height); the other signs keep the smaller dot:
 | `<leader>du` | Toggle debug panels (tray + sidebar) |
 | `<leader>dd` | Toggle breakpoint (saved immediately). LazyVim has this on `<leader>db` |
 | `<leader>dB` | Clear breakpoints in this file |
-| `<leader>dX` | Clear all breakpoints in this project (incl. function breakpoints) |
+| `<leader>dX` | Clear all breakpoints in this project (incl. function breakpoints and Break on Value Change) |
 | `<leader>dm` / `dM` | Breakpoint list (current file / project) in a picker with preview; `<CR>` jumps |
 | `]r` / `[r` | Next / previous breakpoint across the project, in `<leader>dm`'s order (by file, then line; closed files and disabled breakpoints included). Wraps around; a count skips; `<C-o>` jumps back. From a panel it jumps in the code window |
 | `<leader>dn` / `dh` / `dL` | Condition / hit count / log message for the line's breakpoint (float; empty answer clears that field) |
@@ -96,7 +96,7 @@ height); the other signs keep the smaller dot:
 | `<leader>dl` | Run last: reruns the file you originally debugged (the bar's Run Again does the same) |
 | `<leader>dx` | Exception breakpoint filters |
 | `<leader>db` | Disable / enable the line's breakpoint (kept as a hollow grey sign, saved; condition/hit/log kept). Also right-click → Disable / Enable Breakpoint. A click or `<leader>dd` on a disabled one removes it |
-| `<leader>dD` | Mute / unmute all breakpoints (line + function). Not saved; breakpoints added while muted are active |
+| `<leader>dD` | Mute / unmute all breakpoints (line, function and Break on Value Change, listed as `(muted)` in `<leader>dM`). Not saved; breakpoints added while muted are active |
 | `<leader>dI` | Smart Step Into: pick which call on the line to step into (Python, Node; elsewhere a plain Step Into). Also right-click on the current line |
 | `<leader>dg` | Jump to Line (LazyVim's; Python only). Also right-click while stopped |
 | `<leader>de` | Evaluate the name under the cursor or the selection (keywords, operators, literals are skipped, as in the right-click menu) |
