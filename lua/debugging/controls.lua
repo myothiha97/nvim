@@ -74,6 +74,24 @@ local function rerun_module(config)
   return mod and require(mod) or nil
 end
 
+-- An in-place restart (adapters with supportsRestartRequest: Delve) keeps
+-- the same nvim-dap session, and nvim-dap clears none of its stop state, so
+-- it still believed the old goroutine was stopped. The restarted program's
+-- first stop on ANOTHER goroutine then hit nvim-dap's
+-- auto_continue_if_many_stopped ("already stopped, resume the new one"): the
+-- breakpoint was skipped and the program could run to its end (measured on
+-- Delve 1.27.2, same before the gaps work). Cleared when the restart is SENT,
+-- so no adapter's reply order matters; the fields nvim-dap's own `continued`
+-- handler clears.
+local function forget_stop(session)
+  for _, thread in pairs(session.threads or {}) do
+    thread.stopped = false
+  end
+  session.stopped_thread_id = nil
+  session.current_frame = nil
+  vim.fn.sign_unplace(session.sign_group)
+end
+
 function M.restart()
   local session = dap().session()
   if not session then
@@ -96,6 +114,9 @@ function M.restart()
     return
   end
   dap().set_session(session)
+  if (session.capabilities or {}).supportsRestartRequest then
+    forget_stop(session)
+  end
   dap().restart()
 end
 
