@@ -22,6 +22,18 @@
 -- Delve had to create anew (a new id) or cannot set any more is removed here
 -- too, with a message. One request per stop, only while the list is not empty.
 --
+-- Mute All (<leader>dD) and Clear Project (<leader>dX) cover them too
+-- (debugging/breakpoints.lua). Muted = sent with the condition `false`, so
+-- Delve keeps the same watch (same id: the out-of-scope check keeps working)
+-- and never stops on it. Delve refuses any change while the program runs, so a
+-- change made then is applied at the next stop (`state.stale`). If a muted or
+-- cleared watch is what stops it before that, the list is synced and the
+-- program resumes: one short stop, said in a message. Delve gives no watch id
+-- on that stop, so this only happens when NO watch is active; with some muted
+-- and some active (one added after muting) the stop is kept.
+--
+-- Restart: Delve drops every watch when it relaunches, so the list ends there.
+--
 -- Nvim-dap never sends setDataBreakpoints itself, so it cannot clobber the list.
 -- Rollback: delete the `b` keymap line in copy.lua `M.setup` and the "Break on
 -- Value Change" item in menu.lua.
@@ -36,8 +48,10 @@ local ID = "debugging_data_breakpoints"
 ---@field id? integer Delve's breakpoint id once set
 ---@field file? string where it was set (for the breakpoint list)
 ---@field line? integer
+---@field muted? boolean sent with condition `false` (Mute All)
 
-local state = { session = nil, list = {} } ---@type { session: table?, list: debugging.DataBreakpoint[] }
+---@type { session: table?, list: debugging.DataBreakpoint[], stale: boolean }
+local state = { session = nil, list = {}, stale = false }
 
 local function dap()
   return require("dap")
@@ -46,16 +60,22 @@ end
 local listen -- defined below (sync and listen call each other)
 
 local function reset()
-  state.session, state.list = nil, {}
+  state.session, state.list, state.stale = nil, {}, false
   listen(false)
 end
 
 local function payload(list)
   return {
     breakpoints = vim.tbl_map(function(entry)
-      return { dataId = entry.dataId, accessType = "write" }
+      return { dataId = entry.dataId, accessType = "write", condition = entry.muted and "false" or nil }
     end, list),
   }
+end
+
+local function active()
+  return vim.tbl_filter(function(entry)
+    return not entry.muted
+  end, state.list)
 end
 
 -- Sends the whole list and keeps only what Delve set as before. on_done(ok)
@@ -115,13 +135,26 @@ local function sync(session, on_done)
 end
 
 local function on_stopped(session, body)
-  if state.session ~= session or #state.list == 0 then
+  if state.session ~= session or (#state.list == 0 and not state.stale) then
     return
   end
-  if body and body.reason == "data breakpoint" then
+  state.stale = false
+  local reason = body and body.reason
+  if reason == "data breakpoint" and #active() == 0 then
+    -- A muted or cleared watch that Delve still had (changed while running).
+    vim.notify("Skipped a value change: its breakpoint is muted or cleared", vim.log.levels.INFO)
+    sync(session, function()
+      if session.stopped_thread_id then
+        dap().set_session(session)
+        dap().continue()
+      end
+    end)
+    return
+  end
+  if reason == "data breakpoint" then
     local names = vim.tbl_map(function(entry)
       return entry.expr
-    end, state.list)
+    end, active())
     vim.notify(
       #names == 1 and ("Value changed: " .. names[1]) or ("Value changed: one of " .. table.concat(names, ", ")),
       vim.log.levels.INFO
@@ -136,8 +169,22 @@ local function on_end(session)
   end
 end
 
+local function on_restart(session, err)
+  if err or state.session ~= session then
+    return
+  end
+  if #state.list > 0 then
+    local names = vim.tbl_map(function(entry)
+      return entry.expr
+    end, state.list)
+    vim.notify("Break on Value Change ended with Restart: " .. table.concat(names, ", "), vim.log.levels.INFO)
+  end
+  reset()
+end
+
 function listen(on)
   local l = dap().listeners
+  l.after.restart[ID] = on and on_restart or nil
   l.after.event_stopped[ID] = on and on_stopped or nil
   l.after.event_terminated[ID] = on and on_end or nil
   l.after.event_exited[ID] = on and on_end or nil
@@ -200,6 +247,40 @@ function M.toggle()
   end, "Nothing to watch on this row")
 end
 
+-- Send the list now if the program is stopped, else at its next stop.
+local function apply()
+  local session = state.session
+  if not session or session.closed then
+    return
+  end
+  if session.stopped_thread_id then
+    sync(session)
+  else
+    state.stale = true
+  end
+end
+
+-- Mute All / Unmute (debugging/breakpoints.lua). Returns how many changed.
+function M.set_muted(on)
+  for _, entry in ipairs(state.list) do
+    entry.muted = on or nil
+  end
+  if #state.list > 0 then
+    apply()
+  end
+  return #state.list
+end
+
+-- Clear Project (debugging/breakpoints.lua). Returns how many were removed.
+function M.clear()
+  local n = #state.list
+  if n > 0 then
+    state.list = {}
+    apply()
+  end
+  return n
+end
+
 -- The current session's data breakpoints, for the breakpoint list
 -- (debugging/list.lua): snacks picker items.
 function M.items()
@@ -209,7 +290,7 @@ function M.items()
   end
   local items = {}
   for _, entry in ipairs(state.list) do
-    local comment = "on change: " .. entry.expr
+    local comment = "on change: " .. entry.expr .. (entry.muted and " (muted)" or "")
     items[#items + 1] = {
       file = entry.file,
       pos = entry.line and { entry.line, 0 } or nil,
