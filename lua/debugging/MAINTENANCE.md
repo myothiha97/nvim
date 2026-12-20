@@ -93,6 +93,18 @@ previous one stays. The title is worked out again after every stop. Restart
 keeps the filter (the session's config carries it, as `goroutineFilters`); a
 new session starts without one.
 
+`s` in Call Stack groups goroutines by function, with a count per group
+(`stacks.lua`, no extra request). It is automatic above 50 goroutines
+(`GROUP_AUTO`); `s` switches it on or off until the session ends. A group
+opens with `l`, and a stop inside a group opens that group. Grouping and the
+filter combine: the groups count what the filter keeps.
+
+Delve loads at most 1024 goroutines per stop (`maxGoroutines` in its DAP
+server; VS Code has the same cap) and filters after that cut. When it cuts,
+Call Stack shows "Delve: first 1024 goroutines only" on top, from Delve's own
+"Too many goroutines" console line. Goroutines past the cut are never listed,
+filtered or grouped.
+
 Per project, add to that launch.json configuration:
 `"goroutineFilters": "-with userloc main"` (only goroutines running your code).
 Live, in the REPL: `dlv config goroutineFilters -with userloc main`.
@@ -171,6 +183,8 @@ Others:
 - `b` (Break on Value Change) in Variables / Watches: delete its keymap line in `copy.lua` `M.setup`
   and the "Break on Value Change" item in `menu.lua`.
 - `f` / `F` (goroutine filter) in Call Stack: delete their two keymap lines in `stacks.lua` `M.setup`.
+- Goroutine groups in Call Stack: set `GROUP_AUTO` to `math.huge` in `stacks.lua` (never automatic)
+  and delete the `s` keymap line in `M.setup`.
 - Stop detaches from attached Go processes: empty `DETACH_ON_STOP` in `controls.lua`
   (Stop then kills them again).
 - Remote attach (`mode = "remote"` configs, `Attach to remote dlv` entry): set `M.remote_attach = false`

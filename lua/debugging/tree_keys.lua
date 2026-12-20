@@ -77,7 +77,8 @@ end
 -- zM (Collapse All) in Variables and Call Stack, keeping the top level open
 -- (Myo's choice 2026-12-17): Variables keeps its scope headers (Locals,
 -- Globals) open and folds every expanded struct / slice / map; Call Stack
--- folds every goroutine except the stopped one (marked ●). Like a collapse
+-- folds every goroutine except the stopped one (marked ●), and with grouped
+-- goroutines (stacks.lua) every group except the stopped one's. Like a collapse
 -- by hand, it is remembered across stops.
 -- Each open row is folded by its own "expand" action, bottom-up, so the rows
 -- above keep their line numbers whether dap-ui redraws now or later. The
@@ -88,7 +89,12 @@ function M.collapse_all()
   local stacks = vim.bo[buf].filetype == "dapui_stacks"
   for lnum = api.nvim_buf_line_count(buf), 1, -1 do
     local state, col = row(lnum)
-    local top = col == 0 and (not stacks or vim.fn.getline(lnum):find("●", 1, true))
+    local top
+    if stacks then
+      top = vim.fn.getline(lnum):find("●", 1, true) ~= nil -- the stopped goroutine, or its group
+    else
+      top = col == 0
+    end
     if state == "open" and not top then
       api.nvim_win_set_cursor(0, { lnum, 0 })
       expand(buf)

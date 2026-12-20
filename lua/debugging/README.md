@@ -30,6 +30,7 @@ Plan and research: `/mnt/project-files/go-debugger/go-debugger-gui-plan.md`
 | `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context); `K` there shows it in a float; `Y` copies the row as an expression; `p` opens `pages.lua` |
 | `inline.lua` | While stopped, `K` on a code line shows its inline values in full in a float, or says the line has none (no session: LSP hover); the float `K` in Variables / Watches uses too |
 | `data_breakpoints.lua` | Break on Value Change: `b` / right-click in Variables / Watches. Delve hardware watchpoints on writes, session only (listed in `<leader>dM`), end with Restart; re-checked on each stop while any exist, so a local that went out of scope is removed instead of moving to another variable. Mute All / Clear Project cover them (applied at the next stop when pressed while running) |
+| `stacks.lua` | Call Stack panel (replaces dap-ui's): goroutine and frame rows, `K` / hover on a row, the sessions list (Node), `s` goroutine groups, the 1024-goroutine hint row |
 | `goroutine_filter.lua` | Call Stack filter: `f` / `F` in Call Stack set / clear Delve's `goroutineFilters` (plain text = start function); checks Delve's answer (no match, parse error: previous filter kept); title note through `layout.lua` `set_note`, updated on every stop; kept across Restart |
 | `pages.lua` | All Items: `p` on a slice, array or map row in Variables / Watches shows every item in a float, 100 per page (`>` / `<`), past the panel's first 64; closes when the program runs. Finds the row with `copy.lua`'s lookup, so it shares that row's upstream internals |
 | `tree_keys.lua` | `h` / `l` in Variables, Call Stack, Watches and the Evaluate float, like the Snacks explorer; `zM` (Collapse All) in Variables and Call Stack |
@@ -128,7 +129,10 @@ top level (Variables: Locals / Globals stay open; Call Stack: the stopped
 goroutine stays open), `o` opens a frame,
 `t` toggles runtime-internal frames (Call Stack) or enables/disables (Breakpoints),
 `f` / `F` filter / unfilter goroutines in Call Stack (Go; Delve does the filtering,
-`goroutine_filter.lua`, MAINTENANCE.md §3).
+`goroutine_filter.lua`, MAINTENANCE.md §3), `s` groups goroutines by function in Call
+Stack (`net/http.(*conn).serve  ×912`; automatic above 50 goroutines, `s` switches it
+for the session; Go only, `stacks.lua`). When Delve cuts the list at 1024 goroutines,
+a dim row on top of Call Stack says so.
 In Call Stack, `K` or resting the mouse on a frame / goroutine row shows its
 full function name and `file:line` (the row cuts them); the float closes when
 the cursor or mouse leaves the row. `y` (or right-click → Copy Stack) copies the stopped thread's

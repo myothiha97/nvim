@@ -2671,6 +2671,239 @@ def _(c):
     bad, _ = errors_in_messages(n)
     c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
 
+# ---------------------------------------------------------------- goroutine groups (2026-12-18)
+GRPAPP = os.path.realpath(FX) + "/gogroups"  # real path: see ENVAPP
+GRP_MAIN = """package main
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"time"
+)
+
+func worker(id int, ch chan int) {
+	<-ch
+	fmt.Println("worker", id) // wbp
+}
+
+func poller() {
+	for {
+		time.Sleep(time.Hour)
+	}
+}
+
+func main() {
+	n, _ := strconv.Atoi(os.Getenv("N"))
+	ch := make(chan int)
+	for i := 0; i < n; i++ {
+		go worker(i, ch)
+	}
+	for i := 0; i < 5; i++ {
+		go poller()
+	}
+	time.Sleep(300 * time.Millisecond)
+	fmt.Println("ready") // bp
+	close(ch)
+	time.Sleep(200 * time.Millisecond)
+}
+"""
+GRP_BP = [i + 1 for i, l in enumerate(GRP_MAIN.splitlines()) if l.endswith("// bp")][0]
+GRP_WBP = [i + 1 for i, l in enumerate(GRP_MAIN.splitlines()) if l.endswith("// wbp")][0]
+
+
+def make_grpapp():
+    import shutil, subprocess
+    shutil.rmtree(GRPAPP, ignore_errors=True)
+    os.makedirs(GRPAPP + "/.vscode")
+    with open(GRPAPP + "/go.mod", "w") as f:
+        f.write("module example.com/gogroups\n\ngo 1.25\n")
+    with open(GRPAPP + "/main.go", "w") as f:
+        f.write(GRP_MAIN)
+    cfg = lambda name, n: {"name": name, "type": "go", "request": "launch", "mode": "debug",  # noqa: E731
+                           "program": "${workspaceFolder}", "env": {"N": str(n)}}
+    with open(GRPAPP + "/.vscode/launch.json", "w") as f:
+        json.dump({"version": "0.2.0", "configurations": [cfg("grp60", 60), cfg("grp5", 5), cfg("grp1500", 1500)]}, f, indent=2)
+    with open(GRPAPP + "/.gitignore", "w") as f:
+        f.write("__debug_bin*\n")
+    subprocess.run("git init -q && git add -A && git -c user.email=e2e@local -c user.name=e2e commit -qm fixture",
+                   shell=True, cwd=GRPAPP, check=True)
+
+
+def stack_lines(n):
+    return panel_text(n, "dapui_stacks").splitlines()
+
+
+def group_rows(n):
+    return [l for l in stack_lines(n) if re.search(r"×\d+\s*$", l)]
+
+
+def stacks_fit(n):
+    return n.lua("""for _, w in ipairs(vim.api.nvim_list_wins()) do local b = vim.api.nvim_win_get_buf(w)
+      if vim.bo[b].filetype == 'dapui_stacks' then local width, worst = vim.api.nvim_win_get_width(w), 0
+        for _, l in ipairs(vim.api.nvim_buf_get_lines(b, 0, -1, false)) do worst = math.max(worst, vim.fn.strdisplaywidth(l)) end
+        return { worst, width } end end return nil""")
+
+
+def grp_start(c, config, line=GRP_BP, keep=False):
+    if not keep:
+        make_grpapp()
+        clean_bp_store()
+        c.n = open_nvim(GRPAPP, ["main.go"])
+        c.n.keys(f":{line}<CR><BP>")
+    pick_config(c.n, config)
+    wait_stopped(c.n, line=line, timeout=60)
+    time.sleep(1.0)
+    return c.n
+
+
+@test("go/goroutine-groups")
+def _(c):
+    n = grp_start(c, "grp60")
+    c.shot("groups_auto")
+    maps = n.lua("for _, b in ipairs(vim.api.nvim_list_bufs()) do if vim.bo[b].filetype == 'dapui_stacks' then "
+                 "for _, m in ipairs(vim.api.nvim_buf_get_keymap(b, 'n')) do if m.lhs == 's' then return m.desc end end end end return nil")
+    c.check(maps == "Group goroutines", "s is a Call Stack key", maps)
+    c.check(n.lua("return vim.fn.maparg('s', 'n')") == "", "global s untouched")
+    lines = stack_lines(n)
+    groups = group_rows(n)
+    c.check(len(groups) >= 2, "more than 50 goroutines: grouped by function automatically", lines[:12])
+    c.check(groups and re.search(r"main\.worker\s+×60\s*$", groups[0]), "the biggest group first: main.worker ×60", groups)
+    c.check(any(re.search(r"time\.Sleep\s+×5\s*$", g) for g in groups), "the 5 pollers are one group", groups)
+    first = next(l for l in lines if l.strip())
+    c.check("●" in first and "main.main" in first and "×" not in first, "the stopped goroutine (alone in its function) is the first row, plain", first)
+    c.check(len(lines) < 25, "the list is short: a few group rows instead of 70 goroutines", len(lines))
+    c.check(not any("goroutines only" in l for l in lines), "under Delve's cap: no cap hint row", lines[:3])
+    fit = stacks_fit(n)
+    c.check(fit and fit[0] <= fit[1], "no row is wider than the panel", fit)
+    # No winbar check for "s group": at the default 46 columns the hint keeps
+    # only `h/l fold/open · t runtime` (layout.fit_hint drops from the end).
+
+    # l opens a group: its goroutines, one level in, without the repeated function name.
+    panel_cursor(n, "dapui_stacks", "main.worker")
+    n.keys("l", settle=0.6)
+    time.sleep(0.6)
+    lines = stack_lines(n)
+    members = [l for l in lines if re.match(r"^\s{2}\S\s+Goroutine\s+\d+", l)]
+    c.shot("group_open")
+    c.check(len(members) == 60, "l opens the group onto its 60 goroutines", len(members))
+    c.check(members and all("main.worker" not in m and "PAUSED" in m for m in members), "member rows show id and status, not the function again", members[:3])
+    # l on a member opens its frames; h goes back to the group row.
+    panel_cursor(n, "dapui_stacks", members[0].strip()[2:].split("PAUSED")[0].strip())
+    n.keys("l", settle=0.6)
+    time.sleep(0.8)
+    c.check(any("main.worker" in l and "main.go" in l for l in stack_lines(n)), "l on a member shows its frames", stack_lines(n)[:30])
+    n.keys("h", settle=0.3)
+    n.keys("h", settle=0.3)
+    n.keys("h", settle=0.3)
+    cur = n.lua("return vim.api.nvim_get_current_line()")
+    c.check(re.search(r"main\.worker\s+×60", cur), "h walks back up to the group row", cur)
+    # K on a group row.
+    n.keys("K", settle=0.6)
+    fl = n.lua("for _,w in ipairs(vim.api.nvim_list_wins()) do if vim.api.nvim_win_get_config(w).relative ~= '' then "
+               "return table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(w), 0, -1, false), ' ') end end return ''")
+    c.check("main.worker" in fl and "60 goroutines" in fl, "K on a group row: function and count", fl)
+    n.keys("<Esc>", settle=0.3)
+    # zM folds the groups.
+    panel_cursor(n, "dapui_stacks", "main.worker")
+    n.keys("zM", settle=0.8)
+    time.sleep(0.6)
+    c.check(len(stack_lines(n)) < 25, "zM folds the open group", len(stack_lines(n)))
+    # The choice is kept across a step. zM leaves the cursor on row 1.
+    panel_cursor(n, "dapui_stacks", "main.worker")
+    n.keys("l", settle=0.6)
+    to = n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    n.keys("<leader>do", settle=0.3)
+    wait_stopped(n, line=GRP_BP + 1)
+    time.sleep(1.0)
+    members = [l for l in stack_lines(n) if re.match(r"^\s{2}\S\s+Goroutine\s+\d+", l)]
+    c.check(len(members) == 60, "an open group stays open across a step", len(members))
+
+    # s: flat list, then grouped again.
+    panel_cursor(n, "dapui_stacks", "oroutine")
+    n.keys("s", settle=0.8)
+    time.sleep(0.6)
+    flat = [l for l in stack_lines(n) if re.search(r"Goroutine\s+\d+", l)]
+    c.check(not group_rows(n) and len(flat) >= 66, "s shows one row per goroutine", (len(flat), group_rows(n)[:2]))
+    c.check("one row per goroutine" in n.messages(), "s says what it did")
+    c.shot("groups_off")
+    n.keys("s", settle=0.8)
+    time.sleep(0.6)
+    c.check(len(group_rows(n)) >= 2, "s again groups", group_rows(n))
+    # Close the worker group by hand: a stop inside it must still open it.
+    panel_cursor(n, "dapui_stacks", "main.worker")
+    n.keys("h", settle=0.6)
+    time.sleep(0.4)
+    members = [l for l in stack_lines(n) if re.match(r"^\s{2}\S\s+Goroutine\s+\d+", l)]
+    c.check(not members, "h closes the worker group", len(members))
+
+    # Stopped inside a group: its group comes first, open, marked; zM keeps it.
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    n.keys(f":{GRP_WBP}<CR><BP>")
+    n.keys("<leader>dC", settle=0.3)
+    wait_stopped(n, line=GRP_WBP, timeout=20)
+    time.sleep(1.2)
+    lines = stack_lines(n)
+    first = next(l for l in lines if l.strip())
+    c.shot("stopped_in_group")
+    c.check(re.search(r"●.*main\.worker\s+×\d+", first), "stopped in a worker: the worker group is first and marked ●", first)
+    stopped_rows = [l for l in lines if "●" in l and "Goroutine" in l]
+    c.check(len(stopped_rows) == 1 and lines.index(stopped_rows[0]) == lines.index(first) + 1, "and opens onto the stopped goroutine", lines[:4])
+    panel_cursor(n, "dapui_stacks", "oroutine")
+    n.keys("zM", settle=0.8)
+    time.sleep(0.6)
+    lines = stack_lines(n)
+    c.check(any("●" in l and "Goroutine" in l for l in lines), "zM keeps the stopped goroutine's group and row open", lines[:6])
+    n.keys("<leader>dt")
+    wait_no_session(n, 20)
+
+    # A small program is not grouped until s.
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    n.keys(f":{GRP_WBP}<CR><BP>")
+    grp_start(c, "grp5", keep=True)
+    c.check(not group_rows(n), "10 goroutines: one row each, as before", stack_lines(n)[:12])
+    panel_cursor(n, "dapui_stacks", "oroutine")
+    n.keys("s", settle=0.8)
+    time.sleep(0.6)
+    c.check(any(re.search(r"main\.worker\s+×5\s*$", g) for g in group_rows(n)), "s groups a small list too", group_rows(n))
+    n.keys("<leader>dt")
+    wait_no_session(n, 20)
+    time.sleep(0.5)
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    grp_start(c, "grp5", keep=True)
+    c.check(not group_rows(n), "a new session goes back to automatic", group_rows(n))
+    n.keys("<leader>dt")
+    wait_no_session(n, 20)
+
+    # 1500 goroutines: Delve's 1024 cap, and the cost of a render.
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    grp_start(c, "grp1500", keep=True)
+    total = sum(int(re.search(r"×(\d+)", g).group(1)) for g in group_rows(n))
+    c.note(f"1500 workers: groups count {total} goroutines (Delve lists at most 1024)")
+    c.shot("groups_1500")
+    c.check(900 <= total <= 1024, "groups count what Delve lists (its 1024 cap)", total)
+    top = next((l for l in stack_lines(n) if l.strip()), "")
+    c.check("Delve: first 1024 goroutines only" in top and "…" not in top, "Delve cut the list: a hint row on top says so, uncut", top)
+    fit = stacks_fit(n)
+    c.check(fit and fit[0] <= fit[1], "1500 goroutines: no row is wider than the panel", fit)
+    timing = n.lua("""local lib = require('dapui.util') local t = {} local function one()
+      local t0 = vim.uv.hrtime() require('dapui').update_render({}) vim.wait(0) return (vim.uv.hrtime() - t0) / 1e6 end
+      for i = 1, 5 do t[#t + 1] = one() end table.sort(t) return t[3]""")
+    c.note(f"Call Stack render with 1024 goroutines, grouped: median {timing:.1f} ms")
+    panel_cursor(n, "dapui_stacks", "oroutine")
+    n.keys("s", settle=1.5)
+    time.sleep(1.0)
+    timing_flat = n.lua("""local t = {} local function one()
+      local t0 = vim.uv.hrtime() require('dapui').update_render({}) vim.wait(0) return (vim.uv.hrtime() - t0) / 1e6 end
+      for i = 1, 5 do t[#t + 1] = one() end table.sort(t) return t[3]""")
+    c.note(f"Call Stack render with 1024 goroutines, flat: median {timing_flat:.1f} ms")
+    top = next((l for l in stack_lines(n) if l.strip()), "")
+    c.check("goroutines only" in top, "the hint row stays on top of the flat list", top)
+    n.keys("<leader>dt")
+    wait_no_session(n, 20)
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
+
 if __name__ == "__main__":
     rep = int(os.environ.get("REPEAT", "1"))
     only = sys.argv[1:] or None
