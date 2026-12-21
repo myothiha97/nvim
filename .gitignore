@@ -13,10 +13,9 @@ data
 __pycache__/
 *.pyc
 
-# Agents skill files
+# Claude-only local files. AGENTS.md and .agents/ (rules and skills for every
+# agent) are committed.
 .claude/
-.agents/
-/AGENTS.md
 /CLAUDE.md
 
 # E2E harness output (scripts/e2e/)
