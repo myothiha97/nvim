@@ -587,6 +587,116 @@ def _(c):
     lua_errors(c, n)
 
 
+# ---------------------------------------------------------------- K float size
+ANON = REAL("goanon")
+ANON_MAIN = """package main
+
+import "example.com/goanon/internal/table"
+
+func main() {
+	table.Run()
+}
+"""
+ANON_TABLE = """package table
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+func Run() {
+	tests := []struct {
+		name       string
+		pingErr    error
+		wantStatus int
+		wantBody   string
+		wantCode   string
+	}{
+		{name: "database up", wantStatus: 200, wantBody: "ready"},
+		{name: "database down", pingErr: errors.New("connection refused"), wantStatus: 503, wantCode: "unavailable"},
+	}
+	n := 8
+	long := strings.Repeat("word ", 40)
+	fmt.Println(len(tests), n, long) // bp
+}
+"""
+FLOAT_BOX = """for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+  if vim.w[w]['debug_inline_values'] ~= nil then
+    local p, wd, h = vim.fn.win_screenpos(w), vim.api.nvim_win_get_width(w), vim.api.nvim_win_get_height(w)
+    return { row = p[1], col = p[2], w = wd, h = h, need = vim.api.nvim_win_text_height(w, {}).all,
+      cursor = vim.fn.screenrow(), cols = vim.o.columns, lines = vim.o.lines, panel = vim.api.nvim_win_get_width(0) }
+  end
+end"""
+
+
+def _box_ok(c, b, what):
+    c.check(b and b["w"] <= 103, f"{what}: no wider than the limit", b)
+    c.check(b and b["col"] >= 1 and b["col"] + b["w"] <= b["cols"] + 1 and b["row"] >= 1
+            and b["row"] + b["h"] <= b["lines"], f"{what}: fully on screen", b)
+    c.check(b and not (b["row"] <= b["cursor"] < b["row"] + b["h"]), f"{what}: does not cover the cursor row", b)
+
+
+@test("edge/k-float-fits-content")
+def _(c):
+    """K from the narrow sidebar: the float fits its content up to a limit, not the panel."""
+    write_tree(ANON, {"go.mod": "module example.com/goanon\n\ngo 1.25\n", "main.go": ANON_MAIN,
+                      "internal/table/table.go": ANON_TABLE,
+                      ".vscode/launch.json": {"version": "0.2.0", "configurations": [
+                          {"name": "anonapp", "type": "go", "request": "launch", "mode": "debug", "program": "${workspaceFolder}"}]}})
+    clean_bp_store()
+    c.n = n = open_nvim(ANON, ["internal/table/table.go"])
+    bp = tagline(ANON_TABLE, "bp")
+    n.keys(f":{bp}<CR><BP>")
+    pick_config(n, "anonapp")
+    wait_stopped(n, line=bp)
+    time.sleep(0.8)
+
+    def panel_k(row):
+        panel_cursor(n, "dapui_scopes", row)
+        n.keys("K", settle=0.6)
+        return n.lua(FLOAT_BOX), G.float_text(n, "debug_inline_values") or ""
+
+    b, txt = panel_k("tests = ")
+    c.shot("k_anon_struct")
+    c.note(f"tests float {b}: {txt!r}")
+    c.check("name string; pingErr error; wantStatus int; wantBody string; wantCode string" in txt,
+            "the whole struct type, without package paths", txt)
+    c.check("internal/table" not in txt and "…" not in txt, "nothing cut, no path noise", txt)
+    # Delve stops at this depth: a nested error reads `error(*errors.errorString) ...`; expand the row for it.
+    c.check('"database up"' in txt and '"database down"' in txt and "503" in txt and '"unavailable"' in txt,
+            "every element is there", txt)
+    c.check(b and b["w"] > b["panel"], "wider than the sidebar", b)
+    c.check(b and b["h"] >= min(b["need"], 30), "tall enough for all of it", b)
+    _box_ok(c, b, "tests")
+    n.keys("K", settle=0.4)
+    c.check(n.lua("return vim.w['debug_inline_values'] ~= nil") and n.lua(FLOAT_BOX)["row"] == b["row"],
+            "second K enters the float, which stays in place")
+    n.keys("q", settle=0.4)
+
+    b, txt = panel_k("n = ")
+    c.check(txt.strip().splitlines()[-1:] and "n = 8" in txt and b and b["w"] <= 8, "a short value gets a small float", (b, txt))
+    n.keys("<Esc>", settle=0.3)
+    b, txt = panel_k("long = ")
+    c.shot("k_long_string")
+    c.check(b and b["w"] >= 100 and b["h"] >= 3, "a long string wraps at the limit", b)
+    _box_ok(c, b, "long")
+    n.keys("<Esc>", settle=0.3)
+
+    to_editor(n)
+    line = [i + 1 for i, l in enumerate(ANON_TABLE.splitlines()) if "tests := " in l][0]
+    n.keys(f":{line}<CR>K", settle=0.6)
+    b, txt = n.lua(FLOAT_BOX), G.float_text(n, "debug_inline_values") or ""
+    c.shot("k_code_line")
+    c.check("wantCode string" in txt and "503" in txt, "K on the code line shows the same", txt)
+    _box_ok(c, b, "code line")
+    n.keys("<Esc>", settle=0.2)
+    to_editor(n)
+    n.keys("<leader>dt")
+    wait_no_session(n, 20)
+    lua_errors(c, n)
+
+
 # ---------------------------------------------------------------- remote attach edges
 @test("edge/remote-hostname-double-stop-restart")
 def _(c):

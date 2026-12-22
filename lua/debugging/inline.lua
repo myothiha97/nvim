@@ -37,20 +37,28 @@ M.NO_VALUES = "No debug values on this line (<leader>k: LSP hover)"
 
 local full = {} ---@type table<integer, table<integer, table<string, table>>> buf -> row -> name -> DAP variable
 
+-- An anonymous struct type as the code writes it. Go qualifies each unexported
+-- field with its full package path: `struct { app/internal/api.name string; … }`
+-- -> `struct { name string; … }`. Embedded types (`sync.Mutex`) have no field
+-- name in front and stay as they are.
+local function short_fields(typ)
+  typ = typ:gsub("(struct { )[^%s;{}]*%.([%w_]+ [^}])", "%1%2")
+  return (typ:gsub("(; )[^%s;{}]*%.([%w_]+ [^}])", "%1%2"))
+end
+
 -- `name = type value` with nothing cut (same reading as debugging/hover.lua).
 -- Also used by K in the Variables / Watches panels (debugging/copy.lua).
 function M.full_text(variable)
   local values = require("debugging.values")
-  local typ = values.type_text(variable.type, 200, variable.value)
+  local typ = short_fields(values.type_text(variable.type, math.huge, variable.value))
   local value = values.value_text(variable.type, variable.value, math.huge, (variable.variablesReference or 0) > 0)
   return variable.name .. " = " .. (typ ~= "" and (typ .. " ") or "") .. value
 end
 
--- Text width of the float: at most MAX_WIDTH, less in a narrow window. A
--- cursor float can be no wider than its window (vim.lsp.util), so in the
--- 46-cell sidebar it gets the panel's width; laying out for that width keeps
--- every laid-out line from wrapping a second time.
-local MAX_WIDTH = 76
+-- Text size of the float: it fits its content, up to these limits (and the
+-- screen). 100 cells is about the longest line that still reads comfortably.
+local MAX_WIDTH = 100
+local MAX_HEIGHT = 30
 local MAX_PRETTY = 20000 -- bytes; measured ~4 ms at that size, 0.04 ms for a typical struct
 
 local CLOSER = { ["{"] = "}", ["["] = "]", ["("] = ")" }
@@ -204,12 +212,49 @@ function M.pretty(text, width)
   return #lines > 0 and lines or { text }
 end
 
+-- Size and place a new float on the whole screen. open_floating_preview limits a
+-- cursor float to the window it is opened from, which in the 46-cell sidebar
+-- wraps every struct and leaves only the panel's height.
+local function fit_to_screen(win, blocks, max_width)
+  local width = 1
+  for _, block in ipairs(blocks) do
+    for _, line in ipairs(block) do
+      width = math.max(width, width_of(line))
+    end
+  end
+  -- The left gutter config/keymaps.lua adds is for wrapped lines only.
+  local gutter = width > max_width and tonumber(vim.wo[win].foldcolumn) or 0
+  vim.wo[win].foldcolumn = tostring(gutter)
+  width = math.min(width, max_width) + gutter
+
+  local pos = api.nvim_win_get_cursor(0)
+  local cursor = vim.fn.screenpos(0, pos[1], pos[2] + 1)
+  local above = cursor.row - 1 - 2 -- rows over the cursor line, minus the border
+  local below = vim.o.lines - vim.o.cmdheight - 1 - cursor.row - 2 -- 1: statusline
+  local config = {
+    relative = "editor",
+    anchor = "NW",
+    width = width,
+    height = 1,
+    row = cursor.row,
+    col = math.max(0, math.min(cursor.col - 1, vim.o.columns - width - 2)),
+  }
+  api.nvim_win_set_config(win, config) -- the width first: it decides the height
+  local height = math.min(MAX_HEIGHT, api.nvim_win_text_height(win, {}).all)
+  local under = height <= below or below >= above
+  config.height = math.max(1, math.min(height, under and below or above))
+  if not under then
+    config.row = cursor.row - 1 - config.height - 2
+  end
+  api.nvim_win_set_config(win, config)
+end
+
 -- The float: each value laid out by M.pretty, in a fenced `ft` block so it
 -- gets the code's syntax colours. Closes when the cursor moves; K twice
 -- enters it, q or <Esc> closes it (LSP hover style).
 function M.show(texts, ft)
-  -- Window width minus the border (2) and one cell of slack.
-  local width = math.max(20, math.min(MAX_WIDTH, vim.api.nvim_win_get_width(0) - 3))
+  -- Screen width minus the border (2) and the wrap gutter (3).
+  local width = math.max(20, math.min(MAX_WIDTH, vim.o.columns - 5))
   local blocks, tall = {}, false
   for _, text in ipairs(texts) do
     local block = {}
@@ -229,12 +274,17 @@ function M.show(texts, ft)
     vim.list_extend(md, block)
   end
   md[#md + 1] = "```"
-  vim.lsp.util.open_floating_preview(md, "markdown", {
+  local open = vim.b.lsp_floating_preview
+  local _, win = vim.lsp.util.open_floating_preview(md, "markdown", {
     border = "rounded",
-    max_width = width + 2,
-    max_height = 30,
+    max_width = width,
+    max_height = MAX_HEIGHT,
     focus_id = M.FOCUS_ID,
   })
+  -- A second K enters the float that is already open: leave that one in place.
+  if win and win ~= open and api.nvim_win_is_valid(win) then
+    fit_to_screen(win, blocks, width)
+  end
 end
 
 ---@param variable table DAP variable passed to display_callback
