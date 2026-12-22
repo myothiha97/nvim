@@ -555,7 +555,7 @@ def _(c):
     to_editor(n)
     cfg_line = [i + 1 for i, l in enumerate(BIG_MAIN.splitlines()) if "cfg := Conf" in l][0]
     n.keys(f":{cfg_line}<CR>")  # inline values are drawn where cfg is declared
-    n.keys("K", settle=0.3)
+    n.keys("<leader>k", settle=0.3)
     n.wait("return #vim.tbl_filter(function(w) return vim.api.nvim_win_get_config(w).relative ~= '' end, vim.api.nvim_list_wins()) > 0", 5, "K float")
     time.sleep(0.4)
     fl = G.float_text(n, "debug_inline_values") or ""
@@ -685,7 +685,7 @@ def _(c):
 
     to_editor(n)
     line = [i + 1 for i, l in enumerate(ANON_TABLE.splitlines()) if "tests := " in l][0]
-    n.keys(f":{line}<CR>K", settle=0.6)
+    n.keys(f":{line}<CR><leader>k", settle=0.6)
     b, txt = n.lua(FLOAT_BOX), G.float_text(n, "debug_inline_values") or ""
     c.shot("k_code_line")
     c.check("wantCode string" in txt and "503" in txt, "K on the code line shows the same", txt)

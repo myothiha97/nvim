@@ -186,7 +186,7 @@ return {
         end
       end
 
-      -- Full inline values for K (debugging/inline.lua): one stop at a time.
+      -- Full inline values for <leader>k (debugging/inline.lua): one stop at a time.
       local inline = require("debugging.inline")
       dap.listeners.before.event_stopped["debugging_inline"] = inline.reset
       dap.listeners.after.event_terminated["debugging_inline"] = inline.reset

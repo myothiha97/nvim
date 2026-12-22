@@ -207,7 +207,7 @@ One row per variable, VS Code style:
 |---|---|
 | `l` / `h` | Open / close a row (`h` on a child jumps to its parent) |
 | double-click or `<CR>` | Open a row, or show a cut value in full |
-| `K` | Show the row's full value in a float (`K` twice to enter it) |
+| `K` or `<leader>k` | Show the row's full value in a float (twice to enter it) |
 | `y` | Copy the full value |
 | `Y` | Copy the row as an expression, e.g. `o.Items[0].Price` |
 | `p` | All items of a big slice or map, 100 per page (`>` / `<`) |
@@ -221,8 +221,9 @@ The panels show the first 64 items of a slice or map. Use `p` for the rest.
 ### Other ways to see a value
 
 - **Mouse hover** on a name in the code shows its value while stopped.
-- **`K` on a code line** shows all that line's inline values in full. With no
-  session, `K` is the normal LSP hover.
+- **`<leader>k` on a code line** shows all that line's inline values in full. On a
+  line without values, or with no session, it is the normal LSP hover. `K` in
+  code is always the LSP hover.
 - **`<leader>de`** evaluates the name under the cursor or a visual selection,
   in a float you can expand like Variables.
 - **Watches** (`w`, or `<leader>dW` then `i`): expressions re-read at every
@@ -253,7 +254,7 @@ Call Stack lists every goroutine:
 - `●` marks the goroutine that stopped. It is listed first and open.
 - pprof labels (like `job=export`) show after the function name.
 - Runtime frames are dimmed. `t` on a goroutine hides or shows them.
-- `K`, or resting the mouse on a row, shows the full function and `file:line`.
+- `K`, `<leader>k`, or resting the mouse on a row, shows the full function and `file:line`.
 - `y` (or right-click → **Copy Stack**) copies the stopped goroutine's frames as
   text, ready to paste into an issue.
 
@@ -617,7 +618,7 @@ or `dlv core ./app core` in a terminal.
 | `<leader>dv` `dG` `dW` `dp` `dr` | Focus Variables / Call Stack / Watches / Breakpoints / REPL |
 | `<leader>de` | Evaluate the word or selection |
 | `<leader>dH` | Show / hide hidden details |
-| `K` | Full value (code line, panel row) |
+| `<leader>k` | Full value (code line, panel row) |
 
 **Inside panels**
 
@@ -625,7 +626,7 @@ or `dlv core ./app core` in a terminal.
 |---|---|---|
 | `l` / `h` | all trees | Open / close |
 | `zM` | Variables, Call Stack | Fold all |
-| `K` `y` `Y` | Variables, Watches | Full value / copy value / copy expression |
+| `K` / `<leader>k` `y` `Y` | Variables, Watches | Full value / copy value / copy expression |
 | `p` | Variables, Watches | All items of a slice or map |
 | `e` `w` `b` | Variables, Watches | Edit / watch / break on change |
 | `t` | Call Stack | Show / hide runtime frames |

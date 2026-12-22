@@ -85,21 +85,17 @@ return {
             -- mapping neither.
             { "<a-n>", false },
             { "<a-p>", false },
-            -- Same hover as LazyVim's K, except while debugging: on a line
-            -- with inline debug values K shows them in full (debugging/inline.lua).
-            {
-              "K",
-              function()
-                require("debugging.inline").hover_or(vim.lsp.buf.hover)
-              end,
-              desc = "Hover",
-            },
             -- Override LazyVim's `K → vim.lsp.buf.hover()` (no opts) so popup
             -- size/style is consistent across gopls / pyright / vtsls / etc.
+            -- Only while the debugger is stopped: a line with inline debug
+            -- values shows those in full instead (debugging/inline.lua). K stays
+            -- the LSP hover there.
             {
               "<leader>k",
               function()
-                vim.lsp.buf.hover(lsp_hover_popup_opts)
+                require("debugging.inline").hover_or(function()
+                  vim.lsp.buf.hover(lsp_hover_popup_opts)
+                end)
               end,
               desc = "Hover",
             },

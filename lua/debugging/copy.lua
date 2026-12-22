@@ -18,7 +18,7 @@
 --
 -- Inspect: `K` on the same rows shows that full value in a float, VS Code
 -- `name = type value` with the code's syntax colours (debugging/inline.lua
--- draws it, the same float as K on a code line with inline values).
+-- draws it, the same float as <leader>k on a code line with inline values).
 --
 -- Copy Stack (JetBrains): `y` or right-click in the Call Stack panel copies
 -- the stopped thread's frames as text, one "function  file:line" per line,
@@ -225,7 +225,7 @@ function M.copy()
 end
 
 -- K: the row's full value in a float, `name = type value` with the code's
--- syntax colours (the same float as K on a code line, debugging/inline.lua).
+-- syntax colours (the same float as <leader>k on a code line, debugging/inline.lua).
 -- The language comes from the stopped frame's file.
 function M.inspect()
   local session = require("dap").session()
@@ -314,7 +314,7 @@ function M.copy_stack()
   end)()
 end
 
--- `y` in the Variables, Watches and Call Stack panels, `K`, `Y`, `p` and `b` in Variables and Watches. Normal-mode only: to
+-- `y` in the Variables, Watches and Call Stack panels, `K` / `<leader>k`, `Y`, `p` and `b` in Variables and Watches. Normal-mode only: to
 -- copy panel text itself, select it (v / V) and press y as usual.
 function M.setup()
   api.nvim_create_autocmd("FileType", {
@@ -325,7 +325,9 @@ function M.setup()
         vim.keymap.set("n", "y", M.copy_stack, { buffer = args.buf, desc = "Copy Stack" })
       else
         vim.keymap.set("n", "y", M.copy, { buffer = args.buf, desc = "Copy Value" })
-        vim.keymap.set("n", "K", M.inspect, { buffer = args.buf, desc = "Show full value" })
+        for _, key in ipairs({ "K", "<leader>k" }) do
+          vim.keymap.set("n", key, M.inspect, { buffer = args.buf, desc = "Show full value" })
+        end
         -- Replaces native Y (y$) in these two panels; v / V then y still copies text. Rollback: delete.
         vim.keymap.set("n", "Y", M.copy_expression, { buffer = args.buf, desc = "Copy as Expression" })
         -- All items of a big slice / map in a float (debugging/pages.lua). Native p does nothing in

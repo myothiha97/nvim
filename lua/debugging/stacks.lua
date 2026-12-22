@@ -538,7 +538,7 @@ function M.toggle_groups()
   end
 end
 
--- K in Call Stack. open_floating_preview closes it on CursorMoved, so it goes
+-- K / <leader>k in Call Stack. open_floating_preview closes it on CursorMoved, so it goes
 -- away when the cursor leaves the row; K twice enters it (like LSP hover).
 function M.peek()
   local lines = M.row_lines(vim.fn.line("."))
@@ -552,7 +552,9 @@ function M.setup()
     group = vim.api.nvim_create_augroup("debugging_stacks_peek", { clear = true }),
     pattern = "dapui_stacks",
     callback = function(args)
-      vim.keymap.set("n", "K", M.peek, { buffer = args.buf, desc = "Show full frame / goroutine" })
+      for _, key in ipairs({ "K", "<leader>k" }) do
+        vim.keymap.set("n", key, M.peek, { buffer = args.buf, desc = "Show full frame / goroutine" })
+      end
       -- Goroutine filter, done by Delve (debugging/goroutine_filter.lua). Replace native f / F
       -- (find a character in the line), cursor motions only in this read-only panel. Rollback: delete.
       vim.keymap.set("n", "f", function()
