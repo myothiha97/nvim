@@ -33,7 +33,7 @@ capital `C`. Press `<leader>d` and wait to see every debug key in which-key.
 1. Open `main.go` (or any file in the package you want to run).
 2. Put the cursor on a line inside a function and press `<leader>dd`. A red dot
    appears in the gutter. A mouse click on the gutter does the same.
-3. Press `<leader>dC` and pick **Debug** (this file's package) or **Debug
+3. Press `<leader>dc` and pick **Debug** (this file's package) or **Debug
    Package**. Delve builds and starts the program.
 4. The program stops on your line. A yellow arrow marks it, and the
    Variables and Call Stack panels open on the left.
@@ -577,6 +577,7 @@ or `dlv core ./app core` in a terminal.
 
 | Key | Action |
 |---|---|
+| `<leader>dc` | Start (no session yet) |
 | `<leader>dC` | Start / Continue |
 | `<leader>da` | Start with arguments |
 | `<leader>dl` | Run Last |

@@ -44,7 +44,7 @@ Plan and research: `/mnt/project-files/go-debugger/go-debugger-gui-plan.md`
 
 ## How a session looks
 
-1. **Start** (`<leader>dC`): only the bottom tray opens: REPL/output with the
+1. **Start** (`<leader>dc` or `<leader>dC`): only the bottom tray opens: REPL/output with the
    control bar (Continue/Pause · Step Over · Step Into · Step Out · Restart · Stop).
 2. **First stop**: the left sidebar opens: VARIABLES + CALL STACK (goroutines).
    Nothing else moves for the rest of the session.
@@ -90,7 +90,7 @@ height); the other signs keep the smaller dot:
 | `<leader>dn` / `dh` / `dL` | Condition / hit count / log message for the line's breakpoint (float; empty answer clears that field) |
 | `<leader>dF` | Toggle function breakpoint by name (saved) |
 | `<leader>dC` | Start (pick a config) / continue. LazyVim has this on `<leader>dc` |
-| `<leader>dc` | Run to Cursor (needs a running session). LazyVim has this on `<leader>dC` |
+| `<leader>dc` | No session: start (pick a config). In a session: Run to Cursor. LazyVim has this on `<leader>dC` |
 | `<leader>do` / `dO` | Step over / step out (swapped vs LazyVim) |
 | `<leader>dR` / `dt` | Restart / Terminate the top-level session (Node runs the program in a child session) |
 | `<leader>dT` | Terminate and close the debug panels (`dt` keeps them open to read the output) |

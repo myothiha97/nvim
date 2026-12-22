@@ -97,8 +97,20 @@ return {
       { "[r", function() require("debugging.breakpoints").jump(-1, vim.v.count1) end, desc = "Prev Breakpoint" },
       { "<leader>dM", function() require("debugging.list").open("project") end, desc = "Breakpoints (project)" },
       -- Swapped vs LazyVim (dc = continue, dC = run to cursor): Run to Cursor
-      -- is used more while stepping, so it gets the unshifted key.
-      { "<leader>dc", function() require("dap").run_to_cursor() end, desc = "Run to Cursor" },
+      -- is used more while stepping, so it gets the unshifted key. With no
+      -- session it has nothing to run, so dc starts one, the same as dC.
+      {
+        "<leader>dc",
+        function()
+          local dap = require("dap")
+          if dap.session() then
+            dap.run_to_cursor()
+          else
+            dap.continue()
+          end
+        end,
+        desc = "Start / Run to Cursor",
+      },
       { "<leader>dC", function() require("dap").continue() end, desc = "Run/Continue" },
       -- LazyVim: dB = condition. Clearing a file is more frequent, so dB clears
       -- and the condition prompt moves to dn. Condition / hit count are lowercase (dn / dh, no

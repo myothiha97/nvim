@@ -170,6 +170,49 @@ def _(c):
     c.check(not bad, "no Lua errors", "\n".join(bad))
 
 
+@test("go/dc-start-or-run-to-cursor")
+def _(c):
+    """<leader>dc: starts a session when there is none, Run to Cursor inside one."""
+    n = go(c)
+    n.keys(":38<CR><BP>")
+    # No session: the config picker, as <leader>dC. Cancelling starts nothing.
+    n.keys("<leader>dc")
+    n.wait_screen(r"Configuration|Select config|configuration", 10, "config picker from dc")
+    n.keys("<Esc>", settle=0.4)
+    n.keys("<Esc>", settle=0.6)
+    c.check(st(n)["nsessions"] == 0, "cancelling the picker starts nothing", st(n)["nsessions"])
+    n.keys(":38<CR><leader>dc")
+    n.wait_screen(r"Configuration|Select config|configuration", 10, "config picker from dc")
+    n.keys("<CR>")
+    s = wait_stopped(n, line=38)
+    c.check(s["nsessions"] == 1, "dc starts one session and stops on the breakpoint", s)
+    # Paused: Run to Cursor, not Continue (the breakpoint on 38 is in a loop and would stop first).
+    n.keys(":41<CR><leader>dc")
+    s = wait_stopped(n, line=41)
+    c.check(s["nsessions"] == 1 and s["frame"]["line"] == 41, "paused: dc runs to the cursor", s)
+    time.sleep(0.5)
+    c.check(any(b["line"] == 38 for b in st(n)["bps"]), "the breakpoint is still there", st(n)["bps"])
+    # Running, not paused: no second session, only nvim-dap's own message.
+    n.lua("local s = require('dap').session() _G.__tid = s.stopped_thread_id s.stopped_thread_id = nil")
+    n.keys("<leader>dc", settle=0.8)
+    c.check(st(n)["nsessions"] == 1 and "can only be used if stopped" in n.messages(),
+            "running: dc says it needs a stop, starts nothing", n.messages()[-300:])
+    n.lua("require('dap').session().stopped_thread_id = _G.__tid")
+    # Session over: dc starts a new one again.
+    n.keys("<leader>dt")
+    wait_no_session(n)
+    time.sleep(0.6)
+    n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
+    n.keys("<leader>dc")
+    n.wait_screen(r"Configuration|Select config|configuration", 10, "config picker after the session")
+    n.keys("<CR>")
+    wait_stopped(n, line=38)
+    n.keys("<leader>dt")
+    wait_no_session(n)
+    bad, _ = errors_in_messages(n)
+    c.check(not bad, "no Lua errors", "\n".join(bad))
+
+
 @test("go/control-bar-mouse")
 def _(c):
     n = go(c)
