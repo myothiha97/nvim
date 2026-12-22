@@ -1345,20 +1345,30 @@ def inline_text(n, lnum):
     """, lnum)
 
 
-def k_on(n, lnum, motion=""):
-    n.keys(f":{lnum}<CR>{motion}K", settle=0.5)
+def k_on(n, lnum, motion="", key="<leader>k"):
+    """Debug values are on <leader>k; K in code is always the LSP hover."""
+    n.keys(f":{lnum}<CR>{motion}{key}", settle=0.5)
+
+
+def lsp_hover_only(c, n, what):
+    n.wait("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.w[w]['textDocument/hover'] then return true end end", 10, what)
+    c.check(float_text(n, "debug_inline_values") is None, f"{what}: LSP hover, no debug float")
+    n.keys("<Esc>", settle=0.4)
 
 
 @test("go/inline-values-K")
 def _(c):
     n = go(c)
     n.wait("for _,cl in ipairs(vim.lsp.get_clients({bufnr=0})) do if cl.name=='gopls' and cl.initialized then return true end end", 90, "gopls")
-    # Before any session (nvim-dap not loaded): K is the LSP hover, as before.
+    # Before any session (nvim-dap not loaded): both keys are the LSP hover.
     c.check(not n.lua("return package.loaded['dap'] ~= nil"), "nvim-dap not loaded before debugging")
     k_on(n, 4, "^l")
     n.wait("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.w[w]['textDocument/hover'] then return true end end", 10, "LSP hover")
     c.check(float_text(n, "debug_inline_values") is None, "no debug float before a session")
     n.keys("<Esc>", settle=0.4)
+    k_on(n, 4, "^l", key="K")
+    lsp_hover_only(c, n, "K before a session")
+    c.check(not n.lua("return package.loaded['dap'] ~= nil"), "neither key loads nvim-dap")
 
     n.keys(":38<CR><BP>")
     pick_config(n)
@@ -1382,9 +1392,17 @@ def _(c):
     # Cursor move closes it (as LSP hover does).
     n.keys("j", settle=0.4)
     c.check(float_text(n, "debug_inline_values") is None, "float closes when the cursor moves")
-    # K twice enters the float; q closes it.
+    # K on the same line: the LSP docs, not the values.
+    k_on(n, 35, "^", key="K")
+    lsp_hover_only(c, n, "K on a line with inline values")
+    # Program running, not stopped: <leader>k is the LSP hover, even on that line.
+    n.lua("local s = require('dap').session() _G.__tid = s.stopped_thread_id s.stopped_thread_id = nil")
+    k_on(n, 35, "^")
+    lsp_hover_only(c, n, "<leader>k while not stopped")
+    n.lua("require('dap').session().stopped_thread_id = _G.__tid")
+    # <leader>k twice enters the float; q closes it.
     k_on(n, 35)
-    n.keys("K", settle=0.4)
+    n.keys("<leader>k", settle=0.4)
     c.check(n.lua("return vim.w['debug_inline_values'] ~= nil or vim.api.nvim_win_get_config(0).relative ~= ''"), "second K enters the float")
     n.keys("q", settle=0.4)
     c.check(float_text(n, "debug_inline_values") is None and st(n)["cur"]["ft"] == "go", "q closes it, back in code")
@@ -1399,6 +1417,10 @@ def _(c):
     c.check(st(n)["cur"]["ft"] == "dapui_scopes", "focus stays in Variables")
     n.keys("j", settle=0.4)
     c.check(float_text(n, "debug_inline_values") is None, "Variables float closes when the cursor moves")
+    panel_cursor(n, "dapui_scopes", "u = ")
+    n.keys("<leader>k", settle=0.8)
+    c.check("u = main.User {" in (float_text(n, "debug_inline_values") or ""), "<leader>k on a Variables row does the same")
+    n.keys("<Esc>", settle=0.4)
     # K in Watches: on the watch row, and on a child row after expanding it.
     n.keys("<leader>dW", settle=0.6)
     n.keys("i")
@@ -1423,6 +1445,9 @@ def _(c):
     c.check(float_text(n, "debug_stack_row") is not None and float_text(n, "debug_inline_values") is None,
             "Call Stack K still shows the frame float")
     n.keys("<Esc>", settle=0.4)
+    n.keys("<leader>k", settle=0.5)
+    c.check(float_text(n, "debug_stack_row") is not None, "<leader>k in Call Stack does the same")
+    n.keys("<Esc>", settle=0.4)
     n.lua("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.bo[vim.api.nvim_win_get_buf(w)].filetype=='go' then vim.api.nvim_set_current_win(w) end end")
 
     # K on a Variables row with no value (the scope header) says so.
@@ -1438,14 +1463,7 @@ def _(c):
     c.check(re.search(r"\bi = 0\b", txt), "K on the loop line shows i = 0", txt)
     n.keys("<Esc>", settle=0.4)
     k_on(n, 4, "^l")
-    time.sleep(0.8)
-    c.check("No debug values on this line" in n.screen(), "line without inline values: K says there are none (on screen)",
-            n.messages()[-300:])
-    c.check(float_text(n, "debug_inline_values") is None and float_text(n, "textDocument/hover") is None,
-            "line without inline values: no float")
-    n.keys("<leader>k", settle=0.3)
-    n.wait("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.w[w]['textDocument/hover'] then return true end end", 10, "<leader>k LSP hover mid-session")
-    n.keys("<Esc>", settle=0.4)
+    lsp_hover_only(c, n, "<leader>k on a line without inline values")
 
     # Next stop: values are fresh, not the first stop's.
     n.keys("<leader>dC")
@@ -1463,7 +1481,10 @@ def _(c):
     time.sleep(0.6)
     k_on(n, 35, "^")
     n.wait("for _,w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do if vim.w[w]['textDocument/hover'] then return true end end", 10, "LSP hover after session")
-    c.check(float_text(n, "debug_inline_values") is None, "after the session K on line 35 is LSP hover")
+    c.check(float_text(n, "debug_inline_values") is None, "after the session <leader>k on line 35 is LSP hover")
+    n.keys("<Esc>", settle=0.4)
+    k_on(n, 35, "^", key="K")
+    lsp_hover_only(c, n, "K after the session")
     bad, msgs = errors_in_messages(n)
     c.check(not bad, "no Lua errors in :messages", "\n".join(bad))
 

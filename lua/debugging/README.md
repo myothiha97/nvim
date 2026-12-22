@@ -27,8 +27,8 @@ Plan and research: `/mnt/project-files/go-debugger/go-debugger-gui-plan.md`
 | `mouse.lua` | Click the gutter (sign area or line number) to toggle a breakpoint without moving the cursor; fold cells still fold |
 | `menu.lua` | Right-click menu: debug entries for the clicked line, at most 5, chosen per state (stopped / breakpoint / test file); in test files also Run Test, Run File Tests, Show Test Output (not counted in the 5) |
 | `hover.lua` | While stopped, mouse hover shows the value of the hovered expression (called from `config/mouse-hover.lua`; LSP hover is the fallback). A value Delve cut at 256 bytes is fetched again in full (`clipboard` context), for `inline.lua` too |
-| `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context); `K` there shows it in a float; `Y` copies the row as an expression; `p` opens `pages.lua` |
-| `inline.lua` | While stopped, `K` on a code line shows its inline values in full in a float, or says the line has none (no session: LSP hover); the float `K` in Variables / Watches uses too |
+| `copy.lua` | Copy Value: `y` or right-click in Variables / Watches copies the full value (adapter's clipboard context); `K` / `<leader>k` there shows it in a float; `Y` copies the row as an expression; `p` opens `pages.lua` |
+| `inline.lua` | While stopped, `<leader>k` on a code line shows its inline values in full in a float (none on the line, or no stopped session: LSP hover); the float `K` / `<leader>k` in Variables / Watches uses too |
 | `data_breakpoints.lua` | Break on Value Change: `b` / right-click in Variables / Watches. Delve hardware watchpoints on writes, session only (listed in `<leader>dM`), end with Restart; re-checked on each stop while any exist, so a local that went out of scope is removed instead of moving to another variable. Mute All / Clear Project cover them (applied at the next stop when pressed while running) |
 | `stacks.lua` | Call Stack panel (replaces dap-ui's): goroutine and frame rows, `K` / hover on a row, the sessions list (Node), `s` goroutine groups, the 1024-goroutine hint row |
 | `goroutine_filter.lua` | Call Stack filter: `f` / `F` in Call Stack set / clear Delve's `goroutineFilters` (plain text = start function); checks Delve's answer (no match, parse error: previous filter kept); title note through `layout.lua` `set_note`, updated on every stop; kept across Restart |
@@ -115,7 +115,7 @@ Watches, Evaluate float), `e` edits a value, a watch or the Evaluate
 expression in a floating input (`<CR>` applies, `<Esc>` cancels), `w` (or right-click →
 Add to Watches) watches a variable, `y` (or right-click → Copy Value) copies
 the full value to the clipboard (Variables, Watches; `v`/`V` then `y` still
-yanks panel text), `K` shows the row's full value in a float (Variables,
+yanks panel text), `K` or `<leader>k` shows the row's full value in a float (Variables,
 Watches; closes when the cursor moves, `K` twice enters it; a row with no
 value, such as `Locals:`, says so), `Y` copies an expression for the row
 (Copy as Expression: Delve's `evaluateName`, e.g. `u.Tags[0]`; a watch header
@@ -133,7 +133,7 @@ goroutine stays open), `o` opens a frame,
 Stack (`net/http.(*conn).serve  ×912`; automatic above 50 goroutines, `s` switches it
 for the session; Go only, `stacks.lua`). When Delve cuts the list at 1024 goroutines,
 a dim row on top of Call Stack says so.
-In Call Stack, `K` or resting the mouse on a frame / goroutine row shows its
+In Call Stack, `K`, `<leader>k` or resting the mouse on a frame / goroutine row shows its
 full function name and `file:line` (the row cuts them); the float closes when
 the cursor or mouse leaves the row. `y` (or right-click → Copy Stack) copies the stopped thread's
 frames as text; right-click → Reset Frame re-runs the current frame (Node only;
@@ -216,9 +216,9 @@ Inline values in the code (nvim-dap-virtual-text, `plugins/ui.lua`) follow
 GoLand too: `name: value` after the end of the line, cleaned the same way and
 capped at 60 characters, so the code never shifts while you step. On a line
 longer than the window the value sits past the right edge; the panel and hover
-still show it, and `K` on the line shows every value there in full in a float
-(`inline.lua`; on a line without inline values `K` says so, `<leader>k` is
-the LSP hover; with no stopped session `K` is the LSP hover as usual). They use the warm `comment.neutral` grey from the
+still show it, and `<leader>k` on the line shows every value there in full in a float
+(`inline.lua`; on a line without inline values, or with no stopped session,
+`<leader>k` is the LSP hover as usual; `K` in code is always the LSP hover). They use the warm `comment.neutral` grey from the
 palette (`highlights.lua`), not `Comment`.
 
 ## Languages
