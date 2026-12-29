@@ -95,6 +95,7 @@ is what requires an override to leave a trace here.
 | [`rainbow-brackets-and-operator-colours.md`](theme/rainbow-brackets-and-operator-colours.md) | rainbow bracket pairs plus a distinct operator colour. Plugin trial works in Lua/Go/Python, broken in JSX/TSX | open          |
 | [`colorscheme-review-2026-10-02-and-future-enhancement.md`](theme/colorscheme-review-2026-10-02-and-future-enhancement.md) | review of the custom-latest palette with a roadmap; reference for the checkpoint | record |
 | [`theme-enhancements.md`](theme/theme-enhancements.md) | TSX/Go/Lua readability, font and background tweaks. E1 and E6.1 done, E2/E3 partly done, E4/E5 open | partly done |
+| [`go-builtin-call-style.md`](theme/go-builtin-call-style.md) | Go built-ins (`len`) and own-package calls (`serve`) share one blue; italic tried and rejected 2026-12-10 | open |
 
 Live colour values and the reasoning behind them are **not** here. See
 [`../notes/palette-reference.md`](../notes/palette-reference.md) (lean) and
