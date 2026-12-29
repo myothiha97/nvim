@@ -39,13 +39,16 @@ vim.g.neovide_window_blurred = true
 -- Enable macOS Cmd key (<D->) mappings in Neovide
 vim.g.neovide_input_use_logo = true
 
--- Force fresh clipboard reads from OS (don't cache between app switches)
-vim.g.clipboard = {
-  name = "macOS-clipboard",
-  copy = { ["+"] = "pbcopy", ["*"] = "pbcopy" },
-  paste = { ["+"] = "pbpaste", ["*"] = "pbpaste" },
-  cache_enabled = 0,
-}
+-- Force fresh clipboard reads from OS (don't cache between app switches).
+-- macOS only: on Linux Neovim picks wl-copy/wl-paste itself.
+if vim.fn.has("mac") == 1 then
+  vim.g.clipboard = {
+    name = "macOS-clipboard",
+    copy = { ["+"] = "pbcopy", ["*"] = "pbcopy" },
+    paste = { ["+"] = "pbpaste", ["*"] = "pbpaste" },
+    cache_enabled = 0,
+  }
+end
 
 -- Pane resize with Cmd+arrow (mirrors Ghostty behavior)
 vim.keymap.set("n", "<D-Up>", "<cmd>resize +2<cr>", { desc = "Increase Window Height" })
