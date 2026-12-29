@@ -33,7 +33,18 @@ return {
           -- A readonly or nomodifiable buffer cannot be written (E45/E21). Obsidian
           -- then shows the file as it is on disk, which is fine.
           pcall(vim.cmd, "silent update")
-          vim.system({ "open", "-a", "Obsidian", file }, {}, function(result)
+          local cmd, opts = { "open", "-a", "Obsidian", file }, {}
+          if vim.fn.has("mac") == 0 then
+            if vim.fn.executable("obsidian") == 0 then
+              vim.notify("Could not open in Obsidian: obsidian is not installed", vim.log.levels.ERROR)
+              return
+            end
+            -- Linux has no `open -a`. A plain path also opens files outside a
+            -- vault, which an obsidian:// link refuses. Detached and without
+            -- pipes, so Obsidian keeps running after nvim quits.
+            cmd, opts = { "obsidian", file }, { detach = true, stdout = false, stderr = false }
+          end
+          vim.system(cmd, opts, function(result)
             if result.code ~= 0 then
               vim.schedule(function()
                 vim.notify("Could not open in Obsidian: " .. vim.trim(result.stderr or ""), vim.log.levels.ERROR)
